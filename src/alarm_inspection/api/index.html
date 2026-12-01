@@ -973,6 +973,11 @@ button.inspection-menu-option {
 .inspection-data-grid .inspection-task-description { margin: 0; font-size: .82rem; font-weight: 600; color: var(--muted); }
 .inspection-data-grid .task-checkbox-choices { flex-wrap: wrap; gap: 6px 10px; min-width: 0; }
 .inspection-data-grid .task-checkbox-choices label { font-size: .82rem; color: var(--text); }
+/* Give Compliance descriptions six more character widths, leaving narrower controls. */
+#compliance-fields .inspection-task-row,
+#compliance-fields .form-field {
+  grid-template-columns: minmax(0, calc(6.5rem + 6ch)) minmax(0, 1fr);
+}
 @media (max-width: 1000px) { .inspection-data-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .inspection-data-grid { grid-template-columns: minmax(0, 1fr); } }
 .table td.device-type-cell { background-color: #fff; cursor: pointer; }
