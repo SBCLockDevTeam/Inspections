@@ -51,7 +51,7 @@ The original specification requires support for XLS, XLSX, and PDF source files 
 
 Accepted and Review decisions must be visible to the technician. Descriptions are editable. The original source file must be retained for audit, while approved decisions become the working dataset. Corrections after approval require an explicit replacement or versioning action.
 
-Device Type cells toggle between white and very light green on double-click (or Enter/Space while focused). Highlights save automatically per accepted point and persist when reopening the inspection; they do not change review status or test results. After a successful Event History upload, a marked cell turns light yellow when it has neither a pending nor an accepted event time. A later matching upload restores green; accepted times keep their green status. Pending evidence accumulates across uploads and devices without automatically accepting results.
+Device Type cells toggle between white and very light green on double-click (or Enter/Space while focused). Highlights save automatically per accepted point and persist when reopening the inspection; they do not change review status or test results. After a successful Event History upload, a marked cell turns light yellow when it has neither a pending nor an accepted event time. A later matching upload restores green; accepted times keep their green status. Pending evidence accumulates across uploads and devices without automatically accepting results. Clear Signals explicitly clears accepted test results and resets all Device Type highlights to uncolored for the selected Points List, retaining prior results and highlight states in the audit history.
 
 ## Event History rules
 

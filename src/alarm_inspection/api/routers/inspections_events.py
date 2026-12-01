@@ -274,6 +274,18 @@ def register_event_routes(router, store) -> None:
                 {"id": item.id, "point": item.point_address, "timestamp": item.event_timestamp,
                  "source_filename": item.source_filename} for item in previous
             ])
+            points = session.query(PointListDecision).filter_by(
+                inspection_id=inspection_id, point_list_id=point_list_id,
+                accepted=True, deleted=False,
+            ).all()
+            record_decision(session, request, inspection_id, point_list_id, "device_highlights_cleared", [
+                {"id": point.id, "point": point.address,
+                 "device_highlighted": point.device_highlighted,
+                 "device_event_missing": point.device_event_missing} for point in points
+            ])
+            for point in points:
+                point.device_highlighted = False
+                point.device_event_missing = False
             cleared = (
                 session.query(PointListEventDate)
                 .filter(

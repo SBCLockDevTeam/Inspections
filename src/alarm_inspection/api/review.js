@@ -2008,7 +2008,7 @@
       for (const key of ['text', 'address', 'location', 'event_date']) {
         if (String(row[key] ?? '') === String(baseline[key] ?? '')) continue;
         if (key === 'event_date' && baseline.event_date && !row.event_date) {
-          return { error: 'Use Clear Dates to explicitly clear accepted test results.' };
+          return { error: 'Use Clear Signals to explicitly clear accepted test results.' };
         }
         change[key] = row[key];
       }
@@ -2786,8 +2786,8 @@
       inspectionMessage.textContent = 'Select a Points List first.';
       return;
     }
-    if (!window.confirm('Clear all accepted test results for this Points List? Previous results will remain in the audit history.')) return;
-    inspectionMessage.textContent = 'Clearing saved dates...';
+    if (!window.confirm('Clear all accepted test results and Device Type highlights for this Points List? Previous results will remain in the audit history.')) return;
+    inspectionMessage.textContent = 'Clearing signals...';
     const response = await fetch(`/api/inspections/${currentInspectionId}/event-dates/clear`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -2795,12 +2795,12 @@
     });
     const result = await response.json();
     if (!response.ok || result.error) {
-      inspectionMessage.textContent = result.error || result.detail || 'Clearing dates failed.';
+      inspectionMessage.textContent = result.error || result.detail || 'Clearing signals failed.';
       return;
     }
     pendingEventDates = new Map();
     await openInspection(currentInspectionId, currentPointListId);
-    inspectionMessage.textContent = `Cleared ${result.cleared} saved dates.`;
+    inspectionMessage.textContent = `Cleared signals (${result.cleared} saved dates) and Device Type highlights.`;
   });
 
   inspectionMenuEditNfpaOption?.addEventListener('click', async () => {

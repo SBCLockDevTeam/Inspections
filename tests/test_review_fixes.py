@@ -138,13 +138,33 @@ def test_mapped_point_corrections_require_explicit_clear_and_roll_back(app_data,
 def test_clear_requires_confirmation_and_retains_previous_results_in_audit(app_data):
     client, store, base, panel, points, user_id = app_data
     accept(client, base, panel)
+    with store.begin() as session:
+        for address, point_id in points.items():
+            point = session.get(PointListDecision, point_id)
+            point.device_highlighted = True
+            point.device_event_missing = address == 2
+        session.add(PointList(id='other-panel', inspection_id=base.rsplit('/', 1)[1],
+            category='Fire', filename='other.xlsx', path='other.xlsx', accepted_at=datetime(2026, 10, 1)))
+        session.add(PointListDecision(id='other-point', inspection_id=base.rsplit('/', 1)[1],
+            point_list_id='other-panel', address=1, text='Other', accepted=True,
+            device_highlighted=True, device_event_missing=True))
     assert client.post(base + '/event-dates/clear', json={'point_list_id': panel}).status_code == 400
     with store() as session:
         assert session.query(PointListEventDate).count() == 2
+        assert all(session.get(PointListDecision, point_id).device_highlighted for point_id in points.values())
     result = client.post(base + '/event-dates/clear', json={'point_list_id': panel, 'confirmed': True})
     assert result.json()['cleared'] == 2
     with store() as session:
         assert session.query(PointListEventDate).count() == 0
+        for point_id in points.values():
+            point = session.get(PointListDecision, point_id)
+            assert not point.device_highlighted and not point.device_event_missing
+        other = session.get(PointListDecision, 'other-point')
+        assert other.device_highlighted and other.device_event_missing
+        highlights = session.query(InspectionAuditEntry).filter_by(action='device_highlights_cleared').one()
+        previous = json.loads(highlights.details_json)
+        assert all(row['device_highlighted'] for row in previous)
+        assert {row['device_event_missing'] for row in previous} == {True, False}
         audit = session.query(InspectionAuditEntry).filter_by(action='event_results_cleared').one()
         assert audit.decided_by == user_id
         assert {row['point'] for row in json.loads(audit.details_json)} == {1, 2}
@@ -261,6 +281,9 @@ def test_table_save_and_clear_confirmation_in_browser(app_data):
                 playwright.expect(page.locator('#home-screen')).to_be_visible()
                 page.select_option('#inspection-picker', inspection_id); page.click('#open-inspection')
                 playwright.expect(page.locator('.device-type-cell')).to_have_count(2)
+                with page.expect_response(lambda r: '/highlight' in r.url):
+                    page.locator('.device-type-cell').first.dblclick()
+                playwright.expect(page.locator('.device-highlighted')).to_have_count(1)
                 page.click('#edit-table')
                 page.locator('.device-type-cell input').first.fill('Edited in browser')
                 with page.expect_response(lambda r: r.url.endswith('/accepted-points/save')) as saved:
@@ -270,24 +293,29 @@ def test_table_save_and_clear_confirmation_in_browser(app_data):
                 playwright.expect(page.locator('#inspection-message')).to_contain_text('Accepted Points saved')
                 with store() as session:
                     assert {item.id for item in session.query(PointListEventDate)} == original_ids
+                playwright.expect(page.locator('#inspection-menu-option-clear-dates')).to_have_text('Clear Signals')
                 # Cancel must retain every accepted result.
                 page.once('dialog', lambda dialog: dialog.dismiss())
                 page.click('#inspection-menu-button'); page.click('#inspection-menu-option-clear-dates')
                 with store() as session:
                     assert session.query(PointListEventDate).count() == 2
+                playwright.expect(page.locator('.device-highlighted')).to_have_count(1)
                 page.once('dialog', lambda dialog: dialog.accept())
                 page.click('#inspection-menu-button')
                 with page.expect_response(lambda r: r.url.endswith('/event-dates/clear')) as cleared:
                     page.click('#inspection-menu-option-clear-dates')
                 assert cleared.value.ok and cleared.value.request.post_data_json['confirmed'] is True
-                playwright.expect(page.locator('#inspection-message')).to_contain_text('Cleared 2 saved dates')
+                playwright.expect(page.locator('.device-highlighted, .device-event-missing')).to_have_count(0)
+                playwright.expect(page.locator('#inspection-message')).to_contain_text('Cleared signals (2 saved dates) and Device Type highlights.')
                 page.click('#inspection-menu-button')
+                page.click('#inspection-menu-option-export-pdf')
                 with page.expect_response(lambda r: r.url.endswith('/export-pdf')) as exported:
-                    page.click('#inspection-menu-option-export-pdf')
+                    page.click('#download-selected-pdf')
                 assert exported.value.status == 400
                 playwright.expect(page.locator('#inspection-message')).to_contain_text('accepted test timestamp required')
                 with store() as session:
                     assert session.query(InspectionAuditEntry).filter_by(action='event_results_cleared').count() == 1
+                page.click('#close-inspection-exports')
                 # Retiring a panel elsewhere must keep this inspection open and hide its rows.
                 client.delete(base + '/point-lists/' + panel)
                 playwright.expect(page.locator('#accepted-points-body')).to_contain_text('No accepted points', timeout=12000)
