@@ -40,6 +40,8 @@ These rules are the executable interpretation of the inspection specification. I
 9. The upload review stages the original file without changing times. Reject retains the original and an audit decision without applying its matches. Clear-and-use requires explicit confirmation, audits previous accepted and pending times for the selected Points List, and stages the new matches for separate acceptance.
 10. Keep prior successful mappings. A later batch may fill an unmapped point but must not replace a successful mapping without an explicit correction action and audit entry.
 
+11. Reject Signals explicitly discards the reviewed pending matches for the selected Points List. Preserve accepted mappings and source uploads, audit rejected timestamps and their sources, reject stale choices, and update missing-signal highlights.
+
 ## Completion and PDF export
 
 - The inspection is export-ready only when every accepted initiating-device point has a valid result and required manual mappings are complete.

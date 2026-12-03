@@ -319,6 +319,26 @@ def test_table_save_and_clear_confirmation_in_browser(app_data):
                 assert cleared.value.ok and cleared.value.request.post_data_json['confirmed'] is True
                 playwright.expect(page.locator('.device-highlighted, .device-event-missing')).to_have_count(0)
                 playwright.expect(page.locator('#inspection-message')).to_contain_text('Cleared signals (2 saved dates) and Device Type highlights.')
+                # Reject pending signals through the actual UI, preserving local point edits.
+                with store.begin() as session:
+                    session.add(PointListPendingEventDate(inspection_id=inspection_id, point_list_id=panel,
+                        point_address=2, event_timestamp=datetime(2026, 10, 1, 11), source_filename='signals.xlsx'))
+                playwright.expect(page.locator('#accepted-points-body')).to_contain_text('(pending)', timeout=12000)
+                page.click('#edit-table')
+                page.locator('.device-type-cell input').first.fill('Unsaved local description')
+                page.once('dialog', lambda dialog: dialog.dismiss())
+                page.click('#reject-event-dates')
+                with store() as session:
+                    assert session.query(PointListPendingEventDate).count() == 1
+                page.once('dialog', lambda dialog: dialog.accept())
+                with page.expect_response(lambda r: r.url.endswith('/event-dates/reject')) as rejected:
+                    page.click('#reject-event-dates')
+                assert rejected.value.ok
+                playwright.expect(page.locator('#inspection-message')).to_contain_text('Rejected 1 pending signals')
+                playwright.expect(page.locator('.device-type-cell input').first).to_have_value('Unsaved local description')
+                with store() as session:
+                    assert session.query(PointListPendingEventDate).count() == 0
+
                 page.click('#inspection-menu-button')
                 page.click('#inspection-menu-option-export-pdf')
                 with page.expect_response(lambda r: r.url.endswith('/export-pdf')) as exported:
@@ -366,3 +386,35 @@ def test_add_point_validates_and_preserves_results(app_data):
     assert timed.status_code == 200 and timed.json()['event_date']
     assert client.request('DELETE', base + f'/point-lists/{panel}/points/{points[1]}', json={'confirmed': True}).status_code == 200
     assert client.post(url, json={'address': 1, 'text': 'Replacement'}).status_code == 409
+
+
+def test_reject_pending_signals_keeps_accepted_and_audits(app_data):
+    client, store, base, panel, points, user_id = app_data
+    accept(client, base, panel, (1,))
+    with store.begin() as session:
+        session.add(PointListPendingEventDate(inspection_id=base.rsplit('/', 1)[1], point_list_id=panel,
+            point_address=2, event_timestamp=datetime(2026, 10, 1, 11), source_filename='signals.xlsx'))
+        session.get(PointListDecision, points[2]).device_highlighted = True
+    payload = {'point_list_id': panel, 'matches': [{'point': 2, 'timestamp': '2026-10-01 11:00:00'}]}
+    assert client.post(base + '/event-dates/reject', json=payload).status_code == 400
+    payload['confirmed'] = True
+    stale = dict(payload, matches=[{'point': 2, 'timestamp': '2026-10-01 12:00:00'}])
+    assert client.post(base + '/event-dates/reject', json=stale).status_code == 409
+    assert client.post(base + '/event-dates/reject', json=dict(payload, point_list_id='wrong')).status_code == 404
+    with store() as session:
+        assert session.query(PointListPendingEventDate).count() == 1
+        source_ids = {row.id for row in session.query(SourceFile)}
+        accepted_ids = {row.id for row in session.query(PointListEventDate)}
+    result = client.post(base + '/event-dates/reject', json=payload)
+    assert result.status_code == 200 and result.json()['rejected'] == 1
+    assert result.json()['pending_matches'] == []
+    with store() as session:
+        assert session.query(PointListPendingEventDate).count() == 0
+        assert {row.id for row in session.query(PointListEventDate)} == accepted_ids
+        assert {row.id for row in session.query(SourceFile)} == source_ids
+        point = session.get(PointListDecision, points[2])
+        assert point.device_highlighted and point.device_event_missing
+        audit = session.query(InspectionAuditEntry).filter_by(action='pending_signals_rejected').one()
+        assert audit.decided_by == user_id
+        assert json.loads(audit.details_json)['previous'][0]['source_filename'] == 'signals.xlsx'
+    assert client.post(base + '/event-dates/reject', json=payload).status_code == 409

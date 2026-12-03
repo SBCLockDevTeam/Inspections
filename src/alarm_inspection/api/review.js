@@ -2817,6 +2817,43 @@
     inspectionMessage.textContent = `Accepted Points saved (${persisted.result.updated_rows} rows).`;
   });
 
+  document.querySelector('#reject-event-dates').addEventListener('click', async (event) => {
+    if (!currentInspectionId || !currentPointListId) {
+      inspectionMessage.textContent = 'Select a Points List first.';
+      return;
+    }
+    if (!pendingEventDates.size) {
+      inspectionMessage.textContent = 'No pending signals to reject.';
+      return;
+    }
+    const inspectionId = currentInspectionId;
+    const pointListId = currentPointListId;
+    const matches = [...pendingEventDates].map(([point, timestamp]) => ({ point, timestamp }));
+    if (!window.confirm(`Reject ${matches.length} pending signals for this Points List? Accepted results will be kept.`)) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const response = await fetch(`/api/inspections/${inspectionId}/event-dates/reject`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ point_list_id: pointListId, matches, confirmed: true }),
+      });
+      const result = await response.json();
+      if (!response.ok || result.error) throw new Error(result.error || result.detail || 'Rejecting signals failed.');
+      if (currentInspectionId === inspectionId && currentPointListId === pointListId) {
+        viewVersion++;
+        pendingEventDates = new Map((result.pending_matches || []).map(match => [Number(match.point), match.timestamp]));
+        for (const status of result.device_statuses || []) {
+          const point = inspectionPoints.find(item => item.id === status.id);
+          if (point) Object.assign(point, status);
+        }
+        renderVisibleAcceptedPoints();
+        inspectionMessage.textContent = `Rejected ${result.rejected} pending signals. Accepted results are unchanged.`;
+      }
+    } catch (error) {
+      if (currentInspectionId === inspectionId && currentPointListId === pointListId) inspectionMessage.textContent = error.message;
+    } finally { button.disabled = false; }
+  });
+
   saveEventDatesButton?.addEventListener('click', async () => {
     if (!currentInspectionId) {
       inspectionMessage.textContent = 'No inspection selected.';

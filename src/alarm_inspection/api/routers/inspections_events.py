@@ -253,6 +253,40 @@ def register_event_routes(router, store) -> None:
             "ignored_invalid": ignored_invalid,
         }
 
+    @router.post("/{inspection_id}/event-dates/reject")
+    def reject_pending_event_dates(inspection_id: str, request: Request, payload: dict = Body(default={})) -> dict:
+        point_list_id = str(payload.get("point_list_id") or "").strip()
+        matches = payload.get("matches")
+        if payload.get("confirmed") is not True or not isinstance(matches, list) or not matches:
+            raise HTTPException(status_code=400, detail="Confirm which pending signals to reject.")
+        with store.begin() as session:
+            panel = session.query(PointList).filter_by(
+                id=point_list_id, inspection_id=inspection_id, deleted_at=None,
+            ).with_for_update().first()
+            if panel is None:
+                raise HTTPException(status_code=404, detail="Points List not found.")
+            pending = {row.point_address: row for row in session.query(PointListPendingEventDate).filter_by(
+                inspection_id=inspection_id, point_list_id=point_list_id).all()}
+            rejected = {}
+            for match in matches:
+                if not isinstance(match, dict):
+                    raise HTTPException(status_code=400, detail="Invalid pending signal.")
+                point = normalize_point(match.get("point"))
+                row = pending.get(point)
+                if row is None or match.get("timestamp") != format_event_date(row.event_timestamp):
+                    raise HTTPException(status_code=409, detail="Pending signals changed. Review the refreshed signals and try again.")
+                rejected[point] = row
+            record_decision(session, request, inspection_id, point_list_id, "pending_signals_rejected", {
+                "previous": [{"point": row.point_address, "timestamp": row.event_timestamp,
+                              "source_filename": row.source_filename} for row in rejected.values()],
+            })
+            for row in rejected.values():
+                session.delete(row)
+            session.flush()
+            remaining, statuses, _ = _merge_events(session, inspection_id, point_list_id, {}, "")
+        return {"status": "rejected", "rejected": len(rejected),
+                "pending_matches": remaining, "device_statuses": statuses}
+
     @router.post("/{inspection_id}/event-dates/clear")
     def clear_event_dates(inspection_id: str, request: Request, payload: dict = Body(default={})) -> dict:
         point_list_id = str(payload.get("point_list_id") or "").strip()
