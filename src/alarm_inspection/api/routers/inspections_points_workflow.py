@@ -9,7 +9,7 @@ from fastapi import Body, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, StrictBool, StrictStr
 
 from alarm_inspection.api.audit import record_decision
-from alarm_inspection.api.common import as_bool, ensure_inspection_upload_dir, parse_saved_timestamp
+from alarm_inspection.api.common import as_bool, ensure_inspection_upload_dir, format_event_date, parse_saved_timestamp
 from alarm_inspection.domain.points import normalize_point
 from alarm_inspection.api.panel_types import resolve_panel_type
 from alarm_inspection.storage import (
@@ -202,6 +202,56 @@ def register_point_workflow_routes(router, store) -> None:
                             {"filename": point_list.filename, "category": point_list.category})
 
         return {"inspection_id": inspection_id, "point_list_id": point_list_id, "status": "deleted"}
+
+    @router.post("/{inspection_id}/point-lists/{point_list_id}/points")
+    def add_accepted_point(inspection_id: str, point_list_id: str,
+                           request: Request, payload: dict = Body(default={})) -> dict:
+        address = normalize_point(payload.get("address"))
+        text = str(payload.get("text") or "").strip()
+        location = str(payload.get("location") or "").strip()
+        raw_timestamp = str(payload.get("event_date") or "").strip()
+        timestamp = parse_saved_timestamp(raw_timestamp) if raw_timestamp else None
+        if address is None or not 1 <= address <= 255:
+            raise HTTPException(status_code=400, detail="Point addresses must be between 1 and 255.")
+        if not text or len(text) > 500 or len(location) > 500:
+            raise HTTPException(status_code=400, detail="Device Type is required; Device Type and Location must be at most 500 characters.")
+        if raw_timestamp and timestamp is None:
+            raise HTTPException(status_code=400, detail="Invalid test timestamp.")
+        with store.begin() as session:
+            inspection = session.get(Inspection, inspection_id)
+            panel = session.query(PointList).filter_by(
+                id=point_list_id, inspection_id=inspection_id, deleted_at=None,
+            ).with_for_update().first()
+            if inspection is None or inspection.status == "deleted" or panel is None:
+                raise HTTPException(status_code=404, detail="Points List not found.")
+            if session.query(PointListDecision).filter_by(
+                point_list_id=point_list_id, address=address, deleted=False,
+            ).first():
+                raise HTTPException(status_code=409, detail="This point address already exists in the Points List.")
+            if session.query(PointListEventDate).filter_by(point_list_id=point_list_id, point_address=address).first():
+                raise HTTPException(status_code=409, detail="This address has retained accepted results. Clear signals explicitly before reusing it.")
+            point_id = str(uuid4())
+            session.add(PointListDecision(
+                id=point_id, inspection_id=inspection_id, point_list_id=point_list_id,
+                address=address, text=text, location=location, accepted=True,
+                reason="manually added by technician",
+            ))
+            record_decision(session, request, inspection_id, point_list_id, "point_added", {
+                "point_id": point_id, "address": address, "text": text, "location": location,
+            })
+            if timestamp is not None:
+                session.add(PointListEventDate(
+                    id=str(uuid4()), inspection_id=inspection_id, point_list_id=point_list_id,
+                    point_address=address, event_timestamp=timestamp, source_filename="accepted_points_table",
+                ))
+                record_decision(session, request, inspection_id, point_list_id, "manual_event_accepted",
+                                {"point": address, "timestamp": timestamp, "source_filename": "accepted_points_table"})
+                session.query(PointListPendingEventDate).filter_by(
+                    point_list_id=point_list_id, point_address=address,
+                ).delete(synchronize_session=False)
+        return {"id": point_id, "address": address, "text": text, "location": location,
+                "event_date": format_event_date(timestamp) or "",
+                "device_highlighted": False, "device_event_missing": False}
 
     @router.post("/{inspection_id}/accepted-points/save")
     def save_accepted_points(inspection_id: str, request: Request, payload: dict = Body(default={})) -> dict:

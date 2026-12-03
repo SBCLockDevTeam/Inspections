@@ -321,8 +321,9 @@ button:active {
 #points-table-scroll .table-editing { min-width: 1088px; }
 #points-table-scroll .accepted-time-cell { position: sticky; left: 0; z-index: 1; width: 44px; min-width: 44px; padding: 4px; text-align: center; color: #15803d; font-weight: bold; font-size: 22px; background: #fff; }
 #points-table-scroll th.accepted-time-cell { background: #edf2f7; }
-@media print { #points-table-scroll .accepted-time-cell { display: none !important; } }
+@media print { #points-table-scroll .accepted-time-cell, #points-table-scroll .new-point-row { display: none !important; } }
 .delete-point-button { color: #b91c1c; background: white; border: 1px solid #b91c1c; font-weight: bold; width: 36px; min-height: 36px; margin: 0; }
+.add-point-button { color: #166534; background: white; border: 1px solid #166534; font-weight: bold; width: 36px; min-height: 36px; margin: 0; }
 .delete-point-button:hover { background: #fee2e2; }
 #points-table-scroll:focus-visible { outline: 2px solid var(--ring); }
 .admin-task-text { min-width: 240px; }
@@ -1206,7 +1207,7 @@ button.inspection-menu-option {
 </div>
 
 <div class="accepted-header-row"><h3>Accepted Points</h3><div class="user-actions"><button type="button" id="edit-table" class="ghost">Edit</button><button type="button" id="save-table" class="ghost">Save</button><button type="button" id="save-event-dates" class="ghost">Accept Results</button></div></div>
-<div id="points-table-scroll" class="table-scroll" role="region" aria-label="Points List table, scroll horizontally to see all columns" tabindex="0"><table class="table"><thead><tr><th class="accepted-time-cell" scope="col" aria-label="Accepted test time" title="Accepted test time"></th><th data-help-field="points:description">Device Type</th><th>Address</th><th data-help-field="points:location">Location</th><th data-help-field="points:result">Test Result</th><th id="accepted-point-delete-heading" hidden>Delete</th></tr></thead><tbody id="accepted-points-body"></tbody></table></div>
+<div id="points-table-scroll" class="table-scroll" role="region" aria-label="Points List table, scroll horizontally to see all columns" tabindex="0"><table class="table"><thead><tr><th class="accepted-time-cell" scope="col" aria-label="Accepted test time" title="Accepted test time"></th><th data-help-field="points:description">Device Type</th><th>Address</th><th data-help-field="points:location">Location</th><th data-help-field="points:result">Test Result</th><th id="accepted-point-delete-heading" hidden>Actions</th></tr></thead><tbody id="accepted-points-body"></tbody></table></div>
 </div></details>
 <div id="inspection-message"></div>
 <div id="inspection-busy-overlay" class="inspection-busy-overlay hidden"><div class="inspection-busy-card"><div class="inspection-busy-spinner" aria-hidden="true"></div><div id="inspection-busy-text" class="inspection-busy-text">Working...</div></div></div>

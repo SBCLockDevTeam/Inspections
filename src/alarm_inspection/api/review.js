@@ -1360,6 +1360,72 @@
     cell.title = label;
   }
 
+  const newPointDrafts = new Map();
+  const addingPoints = new Set();
+
+  function appendNewPointRow() {
+    if (!tableEditable || !currentPointListId) return;
+    const inspectionId = currentInspectionId;
+    const pointListId = currentPointListId;
+    const key = `${inspectionId}/${pointListId}`;
+    if (!newPointDrafts.has(key)) newPointDrafts.set(key, {});
+    const draft = newPointDrafts.get(key);
+    const row = document.createElement('tr');
+    row.className = 'new-point-row';
+    const indicator = document.createElement('td');
+    indicator.className = 'accepted-time-cell';
+    row.append(indicator);
+    for (const [field, label] of [['text', 'Device Type'], ['address', 'Address'], ['location', 'Location'], ['event_date', 'Test Result']]) {
+      const cell = document.createElement('td');
+      const input = document.createElement('input');
+      input.className = 'location-input';
+      input.setAttribute('aria-label', `New point ${label}`);
+      input.placeholder = label;
+      input.value = draft[field] || '';
+      input.disabled = addingPoints.has(key);
+      input.addEventListener('input', () => { draft[field] = input.value; });
+      cell.append(input);
+      row.append(cell);
+    }
+    const action = document.createElement('td');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = '+';
+    button.className = 'add-point-button';
+    button.setAttribute('aria-label', 'Add point');
+    button.disabled = addingPoints.has(key);
+    button.addEventListener('click', async () => {
+      if (addingPoints.has(key)) return;
+      addingPoints.add(key);
+      row.querySelectorAll('input, button').forEach((control) => { control.disabled = true; });
+      try {
+        const response = await fetch(`/api/inspections/${inspectionId}/point-lists/${pointListId}/points`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft),
+        });
+        const point = await response.json();
+        if (!response.ok) throw new Error(point.detail || 'Adding point failed.');
+        newPointDrafts.delete(key);
+        if (currentInspectionId === inspectionId && currentPointListId === pointListId) {
+          viewVersion++;
+          if (!inspectionPoints.some((item) => item.id === point.id)) inspectionPoints.push({
+            ...point, serverValues: { ...point }, editableText: point.text,
+            editableAddress: point.address, editableEventDate: point.event_date,
+          });
+          liveSnapshots.delete('accepted-points');
+          inspectionMessage.textContent = `Point ${point.address} added.`;
+        }
+      } catch (error) {
+        if (currentInspectionId === inspectionId && currentPointListId === pointListId) inspectionMessage.textContent = error.message || 'Connection interrupted. Please try again.';
+      } finally {
+        addingPoints.delete(key);
+        if (currentInspectionId === inspectionId && currentPointListId === pointListId) renderVisibleAcceptedPoints();
+      }
+    });
+    action.append(button);
+    row.append(action);
+    acceptedPointsBody.append(row);
+  }
+
   function renderVisibleAcceptedPoints() {
     const scrollRegion = document.querySelector('#points-table-scroll');
     const previousScroll = scrollRegion.scrollLeft;
@@ -1383,6 +1449,7 @@
         : 'No accepted points recorded yet.';
       row.append(cell);
       acceptedPointsBody.append(row);
+      appendNewPointRow();
       return;
     }
     for (const point of pointsToRender) {
@@ -1515,6 +1582,7 @@
       }
       acceptedPointsBody.append(row);
     }
+    appendNewPointRow();
     scrollRegion.scrollLeft = previousScroll;
   }
 

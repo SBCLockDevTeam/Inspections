@@ -286,6 +286,18 @@ def test_table_save_and_clear_confirmation_in_browser(app_data):
                 playwright.expect(page.locator('.device-highlighted')).to_have_count(1)
                 page.click('#edit-table')
                 page.locator('.device-type-cell input').first.fill('Edited in browser')
+                page.get_by_label('New point Device Type').fill('Heat')
+                page.get_by_label('New point Address', exact=True).fill('3')
+                page.get_by_label('New point Location').fill('Office')
+                with page.expect_response(lambda r: r.url.endswith(f'/point-lists/{panel}/points')) as added:
+                    page.get_by_role('button', name='Add point', exact=True).click()
+                assert added.value.ok
+                playwright.expect(page.locator('.device-type-cell')).to_have_count(3)
+                playwright.expect(page.locator('.device-type-cell input').first).to_have_value('Edited in browser')
+                playwright.expect(page.get_by_label('New point Address', exact=True)).to_have_value('')
+                client.request('DELETE', base + f'/point-lists/{panel}/points/' + added.value.json()['id'], json={'confirmed': True})
+                playwright.expect(page.locator('.device-type-cell')).to_have_count(2, timeout=12000)
+
                 with page.expect_response(lambda r: r.url.endswith('/accepted-points/save')) as saved:
                     page.click('#save-table')
                 assert saved.value.ok
@@ -326,3 +338,31 @@ def test_table_save_and_clear_confirmation_in_browser(app_data):
                 browser.close()
     finally:
         server.should_exit = True; thread.join(timeout=5); sock.close()
+
+
+def test_add_point_validates_and_preserves_results(app_data):
+    client, store, base, panel, points, user_id = app_data
+    accept(client, base, panel)
+    url = base + f'/point-lists/{panel}/points'
+    for payload, status in [({'address': 1, 'text': 'Duplicate'}, 409),
+                            ({'address': 256, 'text': 'Invalid'}, 400),
+                            ({'address': 3, 'text': ''}, 400),
+                            ({'address': 3, 'text': 'Smoke', 'event_date': 'bad'}, 400)]:
+        assert client.post(url, json=payload).status_code == status
+    added = client.post(url, json={'address': 'PT 3', 'text': 'Heat', 'location': 'Office'})
+    assert added.status_code == 200
+    point = added.json()
+    assert point['address'] == 3 and not point['event_date']
+    assert client.post(url, json={'address': 3, 'text': 'Retry'}).status_code == 409
+    saved = client.get(base + f'?point_list_id={panel}').json()['accepted_points']
+    assert len(saved) == 3 and any(row['id'] == point['id'] for row in saved)
+    assert client.post(base + '/export-pdf', json={'point_list_id': panel}).status_code == 400
+    with store() as session:
+        assert session.query(PointListEventDate).count() == 2
+        assert session.query(InspectionAuditEntry).filter_by(action='point_added').count() == 1
+        assert session.get(PointListDecision, points[1]).text == 'Smoke'
+    timed = client.post(url, json={'address': 4, 'text': 'Pull', 'location': 'Exit',
+                                  'event_date': '2026-10-01 11:00:00'})
+    assert timed.status_code == 200 and timed.json()['event_date']
+    assert client.request('DELETE', base + f'/point-lists/{panel}/points/{points[1]}', json={'confirmed': True}).status_code == 200
+    assert client.post(url, json={'address': 1, 'text': 'Replacement'}).status_code == 409

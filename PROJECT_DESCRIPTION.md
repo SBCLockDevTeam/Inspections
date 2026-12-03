@@ -31,6 +31,8 @@ The inspection form contains independently collapsible Store Data, NFPA 72, Comp
 
 The selected Points List type can be corrected with Change Type beside the Points List selector. Save Type explicitly commits a configured category and records the actor, time, and old/new types. Original uploads, points, and accepted/pending event mappings are preserved. Future exports use the saved category; stale category edits are rejected.
 
+Accepted Points Edit mode includes a blank bottom row with a + button. Clicking + saves a new accepted point to the selected Points List, validates its address and description, and records the actor and addition in the audit history. Location and Test Result may be supplied; incomplete results still block final export. Other unsaved row edits are preserved.
+
 Accepted Points rows have a red X in Edit mode. Clicking it opens a confirmation modal; Cancel leaves the row unchanged. Confirmed deletion removes the row from the working list and future exports while retaining the original decision, uploads, event evidence, and an audit record of who deleted it and when. Other unsaved row edits remain intact.
 
 The far-left Points List column shows a green check only for a saved, accepted test time. Pending times and unsaved edits do not create a check. The indicator stays visible during horizontal scrolling on phones, updates with shared saved results, and is omitted from browser printing and PDF reports.

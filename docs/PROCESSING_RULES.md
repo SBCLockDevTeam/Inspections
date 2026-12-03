@@ -17,6 +17,8 @@ These rules are the executable interpretation of the inspection specification. I
 11. Loading is not approval. Require explicit technician approval after the parsed preview is reviewed.
 12. After approval, a technician may delete an individual row from Edit mode only after explicit modal confirmation. Mark the row deleted and record the actor, time, and prior row data; retain the original upload, decision, and event mappings. Deleted rows are excluded from the working list and reports, and stale saves cannot restore them.
 
+13. Edit mode provides a blank bottom row with an explicit + action to add an accepted point. Validate the address (1–255), nonempty description, duplicate addresses, and any supplied timestamp on the server. Audit the addition and any manual result. Retained accepted mappings must not be silently reused for a deleted address.
+
 ## Initiating Devices
 
 - Create one device row for each accepted point.
