@@ -1,5 +1,9 @@
 # Decision Log
 
+## December 10, 2026 — Home inspection dashboard
+
+Add a read-only table below Open Inspection, filtering out Closed progress status and deleted records. Assigned displays the existing `inspector_name`, exposed by the authorized inspection collection endpoint; no assignment schema or new permissions are introduced. All five columns sort in either direction, using ISO date ordering and blank values last. Name links use the existing inspection-opening flow. The current picker still includes Closed inspections. Shared refresh updates the dashboard without resetting sorting or an actively used picker. No schema migration or inspection data changes are required.
+
 ## December 10, 2026 — Retire Open and add Impeded
 
 Remove Open from selectable statuses and add Impeded. Per the user's choice, new inspections default to Ready and existing Open values migrate to Ready. Preserve every other status and historical decision. Migration records each converted inspection with before/after values and the explicit system actor `system:status-options`; repeat startup does not duplicate those records. Update the PostgreSQL column default and application defaults. Existing SQLite column defaults are retained to avoid rebuilding customer tables; application inserts explicitly supply Ready. The Python API rejects Open on new status writes.

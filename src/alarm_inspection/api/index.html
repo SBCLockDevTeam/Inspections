@@ -433,6 +433,13 @@ button:active {
 }
 .home-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .home-heading h2 { margin: 0; }
+#inspection-dashboard { margin-top: 24px; border-top: 1px solid var(--border); padding-top: 20px; }
+#inspection-dashboard-table { min-width: 720px; }
+#inspection-dashboard-table th button { width: auto; margin: 0; padding: 4px 0; background: transparent; border: 0; box-shadow: none; color: inherit; text-align: left; font-weight: 600; white-space: nowrap; }
+#inspection-dashboard-table th[aria-sort="ascending"] button::after { content: ' ▲'; }
+#inspection-dashboard-table th[aria-sort="descending"] button::after { content: ' ▼'; }
+#inspection-dashboard-table th[aria-sort="none"] button::after { content: ' ↕'; }
+#inspection-dashboard-table a { color: var(--primary-strong); text-decoration: underline; }
 #home-menu-button { list-style: none; cursor: pointer; border-radius: 10px; background: var(--panel-alt); color: var(--primary-strong); text-align: center; }
 #home-menu-button::-webkit-details-marker { display: none; }
 .inspection-menu-option {
@@ -1116,6 +1123,18 @@ button.inspection-menu-option {
 <div class="form-field"><label for="inspection-picker">Existing inspections:</label>
 <div class="row"><select id="inspection-picker"></select><button type="button" id="open-inspection" class="ghost">Open Inspection</button></div></div>
 <div id="home-message"></div>
+<section id="inspection-dashboard" aria-labelledby="inspection-dashboard-heading">
+<h2 id="inspection-dashboard-heading">Inspection Dashboard</h2>
+<div class="table-scroll" role="region" aria-label="Inspection dashboard table" tabindex="0">
+<table id="inspection-dashboard-table" class="table">
+<thead><tr>
+<th scope="col" aria-sort="none"><button type="button" data-inspection-sort="workflow_status">Inspection Status</button></th>
+<th scope="col" aria-sort="none"><button type="button" data-inspection-sort="inspector_name">Assigned</button></th>
+<th scope="col" aria-sort="none"><button type="button" data-inspection-sort="name">Inspection Name</button></th>
+<th scope="col" aria-sort="none"><button type="button" data-inspection-sort="start_date">Start Date</button></th>
+<th scope="col" aria-sort="ascending"><button type="button" data-inspection-sort="due_date">Due Date</button></th>
+</tr></thead><tbody id="inspection-dashboard-body"></tbody>
+</table></div></section>
 </div>
 
 <div id="admin-screen" class="card hidden">

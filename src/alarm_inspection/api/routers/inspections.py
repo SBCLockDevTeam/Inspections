@@ -265,6 +265,7 @@ def create_router(store) -> APIRouter:
                     "state": row.state,
                     "store_number": row.store_number,
                     "address": row.address,
+                    "inspector_name": row.inspector_name,
                     "start_date": row.start_date.isoformat(),
                     "completion_date": row.completion_date.isoformat(),
                     "due_date": row.due_date.isoformat() if row.due_date else None,

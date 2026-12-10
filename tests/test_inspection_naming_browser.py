@@ -58,7 +58,7 @@ def test_latest_details_win_when_autosaves_are_delayed(tmp_path, monkeypatch):
                     await playwright.expect(page.locator("#home-menu-button")).to_be_focused()
                     await playwright.expect(page.locator("#delete-inspection")).to_be_hidden()
                     await page.click("#home-menu-button")
-                    await page.locator("#home-screen h2").click()
+                    await page.get_by_role("heading", name="Start", exact=True).click()
                     await playwright.expect(page.locator("#refresh-inspections")).to_be_hidden()
                     await page.click("#home-menu-button")
                     await page.click("#refresh-inspections")

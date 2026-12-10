@@ -20,6 +20,8 @@ This online application turns alarm Points Lists and Event History files into re
 
 Inspections can be deleted from Home or from an open inspection after explicit confirmation. Deleted inspections disappear from the active list and cannot be opened or edited. Original uploads, review decisions, and successful mappings remain stored for audit.
 
+Home includes an Inspection Dashboard below Open Inspection. It shows only non-closed, non-deleted inspections with Inspection Status, Assigned (the saved Inspector value), Inspection Name, Start Date, and Due Date. Each column header toggles ascending/descending sorting; the default is earliest Due Date first, with blank values last. Inspection names open the corresponding inspection. The dashboard refreshes shared saved changes while retaining its sort selection; closed inspections remain available in the existing inspection picker.
+
 Administrators can use Rename Inspection beside the inspection title to save a custom name (1–200 characters). Custom names persist across Store Data edits and are shared with all users. Renames require administrator authorization and record the previous/new names, actor, and time.
 
 All signed-in users can set Status beside Rename Inspection: Closed, Ready, In Progress, Return Visit Needed, or Impeded. New inspections default to Ready; existing Open statuses migrate to Ready. Changes save immediately, synchronize across devices, and retain the previous/new status, actor, and time in the audit history. This progress label is separate from internal processing/deletion status and does not approve data, lock editing, or bypass PDF readiness checks.

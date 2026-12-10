@@ -270,7 +270,7 @@
       }
       currentUser = session.user; updateUserChrome();
       if (currentScreen === 'admin' && !currentUser.is_admin) { showScreen('home'); await loadInspections(); return; }
-      if (currentScreen === 'home') await collection('/api/inspections', homeScreen, loadInspections);
+      if (currentScreen === 'home') await collection('/api/inspections', homeScreen, loadInspections, false);
       if (!valid()) return;
       await collection('/api/point-lists/types', lists, loadPanelTypes);
       if (!valid()) return;
@@ -1182,6 +1182,66 @@
     adminAddUserModal?.classList.remove('open');
   }
 
+  let dashboardSort = { key: 'due_date', direction: 1 };
+  const dashboardBody = document.querySelector('#inspection-dashboard-body');
+  const dashboardSortButtons = document.querySelectorAll('[data-inspection-sort]');
+  const dashboardCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+  function renderInspectionDashboard() {
+    const focusedId = dashboardBody.contains(document.activeElement) ? document.activeElement.dataset.inspectionId : null;
+    const { key, direction } = dashboardSort;
+    const rows = inspectionOptions.filter(item => item.workflow_status !== 'Closed' && item.status !== 'deleted');
+    rows.sort((a, b) => {
+      const left = String(a[key] || '').trim(), right = String(b[key] || '').trim();
+      if (!left && right) return 1;
+      if (left && !right) return -1;
+      // ISO date strings sort chronologically without local-time conversion.
+      const order = key.endsWith('_date') ? (left < right ? -1 : left > right ? 1 : 0) : dashboardCollator.compare(left, right);
+      return order * direction || dashboardCollator.compare(a.name, b.name) || a.id.localeCompare(b.id);
+    });
+    dashboardSortButtons.forEach(button => button.closest('th').setAttribute('aria-sort',
+      button.dataset.inspectionSort === key ? (direction === 1 ? 'ascending' : 'descending') : 'none'));
+    const fragment = document.createDocumentFragment();
+    for (const item of rows) {
+      const row = document.createElement('tr');
+      for (const field of ['workflow_status', 'inspector_name', 'name', 'start_date', 'due_date']) {
+        const cell = document.createElement('td');
+        if (field === 'name') {
+          const link = document.createElement('a');
+          link.href = '#';
+          link.dataset.inspectionId = item.id;
+          link.textContent = item.name;
+          link.addEventListener('click', async event => {
+            event.preventDefault();
+            homeMessage.textContent = '';
+            try { await openInspection(item.id); }
+            catch (error) { homeMessage.textContent = error.message || 'Unable to open inspection. Please try again.'; }
+          });
+          cell.append(link);
+        } else {
+          const value = item[field];
+          cell.textContent = value && field.endsWith('_date') ? `${value.slice(5, 7)}/${value.slice(8, 10)}/${value.slice(0, 4)}` : value || '—';
+        }
+        row.append(cell);
+      }
+      fragment.append(row);
+    }
+    if (!rows.length) {
+      const row = document.createElement('tr'), cell = document.createElement('td');
+      cell.colSpan = 5;
+      cell.textContent = 'No non-closed inspections.';
+      row.append(cell); fragment.append(row);
+    }
+    dashboardBody.replaceChildren(fragment);
+    if (focusedId) [...dashboardBody.querySelectorAll('a')].find(link => link.dataset.inspectionId === focusedId)?.focus({preventScroll: true});
+  }
+
+  dashboardSortButtons.forEach(button => button.addEventListener('click', () => {
+    const key = button.dataset.inspectionSort;
+    dashboardSort = {key, direction: dashboardSort.key === key ? -dashboardSort.direction : 1};
+    renderInspectionDashboard();
+  }));
+
   async function loadInspections(supplied = null) {
     const response = supplied ? { ok: true } : await fetch('/api/inspections');
     const items = supplied || await response.json();
@@ -1189,6 +1249,8 @@
     rememberResponse('/api/inspections', items);
     const selected = inspectionPicker.value;
     inspectionOptions = items;
+    renderInspectionDashboard();
+    if (supplied && document.activeElement === inspectionPicker) return;
     inspectionPicker.replaceChildren();
     if (!items.length) {
       inspectionPicker.add(new Option('No inspections yet', ''));
@@ -2156,6 +2218,7 @@
     const inspection = await response.json();
     if (!response.ok || inspection.error) {
       inspectionMessage.textContent = inspection.error || inspection.detail || 'Loading the inspection failed.';
+      if (currentScreen === 'home') homeMessage.textContent = inspectionMessage.textContent;
       return;
     }
     pendingEventDates = new Map();
