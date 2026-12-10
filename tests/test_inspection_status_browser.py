@@ -59,6 +59,41 @@ def test_inspection_status_browser(tmp_path, monkeypatch):
                     await playwright.expect(a.locator('#inspection-status-message')).to_have_text('Status saved.')
                     await playwright.expect(b.locator('#inspection-status')).to_have_value(status, timeout=12000)
                 await a.set_viewport_size({'width': 1440, 'height': 900})
+                from alarm_inspection.domain.inspection_status import InspectionReason
+                from typing import get_args
+                reasons = list(get_args(InspectionReason))
+                await a.locator('#inspection-reasons-menu summary').click()
+                await b.locator('#inspection-reasons-menu summary').click()
+                for reason in reasons:
+                    await a.get_by_role('checkbox', name=reason, exact=True).check()
+                    await playwright.expect(a.locator('#inspection-reasons-message')).to_have_text('Reasons saved.')
+                await playwright.expect(b.locator('#inspection-reasons-summary')).to_have_text('6 selected', timeout=12000)
+                for reason in reasons:
+                    await playwright.expect(b.get_by_role('checkbox', name=reason, exact=True)).to_be_checked()
+                await a.route('**/api/inspections/*/reasons', lambda route: route.fulfill(status=503, json={'detail': 'Try again later.'}))
+                await a.get_by_role('checkbox', name=reasons[0], exact=True).uncheck()
+                await playwright.expect(a.locator('#inspection-reasons-message')).to_have_text('Try again later.')
+                await playwright.expect(a.get_by_role('checkbox', name=reasons[0], exact=True)).to_be_checked()
+                await a.unroute('**/api/inspections/*/reasons')
+                await a.keyboard.press('Escape')
+                await playwright.expect(a.locator('#inspection-reasons-options')).to_be_hidden()
+                await a.set_viewport_size({'width': 390, 'height': 844})
+                await a.locator('#inspection-reasons-menu summary').click()
+                box = await a.locator('#inspection-reasons-options').bounding_box()
+                assert box['x'] >= 0 and box['x'] + box['width'] <= 390
+                for reason in reasons:
+                    await a.get_by_role('checkbox', name=reason, exact=True).uncheck()
+                    await playwright.expect(a.locator('#inspection-reasons-message')).to_have_text('Reasons saved.')
+                await playwright.expect(a.locator('#inspection-reasons-summary')).to_have_text('None')
+                await a.get_by_role('checkbox', name='Missing Signals', exact=True).check()
+                await playwright.expect(a.locator('#inspection-reasons-message')).to_have_text('Reasons saved.')
+                await a.reload()
+                await a.select_option('#inspection-picker', inspection_id)
+                await a.click('#open-inspection')
+                await a.locator('#inspection-reasons-menu summary').click()
+                await playwright.expect(a.get_by_role('checkbox', name='Missing Signals', exact=True)).to_be_checked()
+                await a.keyboard.press('Escape')
+                await a.set_viewport_size({'width': 1440, 'height': 900})
                 rename_box = await a.locator('#rename-inspection').bounding_box()
                 status_box = await a.locator('#inspection-status').bounding_box()
                 assert abs((rename_box['y'] + rename_box['height']/2) - (status_box['y'] + status_box['height']/2)) < 2

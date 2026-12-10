@@ -1,5 +1,9 @@
 # Decision Log
 
+## December 10, 2026 — Multiple inspection reasons
+
+Add non-null `inspections.reasons_json` with an empty-array default through the existing additive SQLite/PostgreSQL migration. A dedicated authenticated endpoint validates the six Python-defined choices, rejects duplicates and stale edits, stores choices in canonical order, and audits before/after selections. The Reason checkbox dropdown saves each change and supports clearing all selections. Reasons are independent of progress status, processing, and export readiness; existing data and decision history remain intact.
+
 ## December 10, 2026 — Home inspection dashboard
 
 Add a read-only table below Open Inspection, filtering out Closed progress status and deleted records. Assigned displays the existing `inspector_name`, exposed by the authorized inspection collection endpoint; no assignment schema or new permissions are introduced. All five columns sort in either direction, using ISO date ordering and blank values last. Name links use the existing inspection-opening flow. The current picker still includes Closed inspections. Shared refresh updates the dashboard without resetting sorting or an actively used picker. No schema migration or inspection data changes are required.

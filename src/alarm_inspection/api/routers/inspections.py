@@ -4,6 +4,7 @@ from datetime import date, datetime, timezone
 import json
 from pathlib import Path
 from uuid import uuid4
+from typing import get_args
 
 from fastapi import APIRouter, Body, File, Form, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, StrictStr, ConfigDict, Field, field_validator, model_validator
@@ -24,7 +25,7 @@ from alarm_inspection.api.routers.inspections_points_workflow import register_po
 from alarm_inspection.api.routers.inspections_templates import register_template_routes
 from alarm_inspection.api.panel_types import resolve_panel_type
 from alarm_inspection.domain.inspection_names import normalize_city, normalize_state, build_inspection_name
-from alarm_inspection.domain.inspection_status import InspectionStatus
+from alarm_inspection.domain.inspection_status import InspectionStatus, InspectionReason
 from alarm_inspection.storage import (
     Inspection,
     PointList,
@@ -33,6 +34,19 @@ from alarm_inspection.storage import (
     PointListPendingEventDate,
     SourceFile,
 )
+
+
+class InspectionReasonsUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reasons: list[InspectionReason] = Field(max_length=6)
+    expected_reasons: list[InspectionReason] = Field(max_length=6)
+
+    @field_validator("reasons", "expected_reasons")
+    @classmethod
+    def canonical_reasons(cls, value):
+        if len(value) != len(set(value)):
+            raise ValueError("Reasons must be unique.")
+        return [reason for reason in get_args(InspectionReason) if reason in value]
 
 
 class InspectionStatusUpdate(BaseModel):
@@ -271,6 +285,7 @@ def create_router(store) -> APIRouter:
                     "due_date": row.due_date.isoformat() if row.due_date else None,
                     "status": row.status,
                     "workflow_status": row.workflow_status,
+                    "reasons": json.loads(row.reasons_json),
                     "created_at": row.created_at.isoformat(),
                 }
                 for row in rows
@@ -350,6 +365,7 @@ def create_router(store) -> APIRouter:
                 "due_date": inspection.due_date.isoformat() if inspection.due_date else None,
                 "status": inspection.status,
                 "workflow_status": inspection.workflow_status,
+                "reasons": json.loads(inspection.reasons_json),
                 "accepted_points": [
                     {
                         "id": point.id,
@@ -371,6 +387,27 @@ def create_router(store) -> APIRouter:
                 "selected_point_list_id": selected_point_list_id,
                 "event_history_files": [file.filename for file in event_history_files],
             }
+
+    @router.patch("/{inspection_id}/reasons")
+    def update_inspection_reasons(inspection_id: str, request: Request, payload: InspectionReasonsUpdate) -> dict:
+        from alarm_inspection.api.audit import record_decision
+        with store.begin() as session:
+            inspection = session.query(Inspection).filter_by(id=inspection_id).with_for_update().first()
+            if inspection is None or inspection.status == "deleted":
+                raise HTTPException(status_code=404, detail="Inspection not found.")
+            previous = json.loads(inspection.reasons_json)
+            if previous != payload.expected_reasons:
+                raise HTTPException(status_code=409, detail="Reasons changed on another device. Refresh the inspection and try again.")
+            updated = session.query(Inspection).filter(
+                Inspection.id == inspection_id, Inspection.status != "deleted",
+                Inspection.reasons_json == inspection.reasons_json,
+            ).update({Inspection.reasons_json: json.dumps(payload.reasons)}, synchronize_session=False)
+            if not updated:
+                raise HTTPException(status_code=409, detail="Reasons changed on another device. Refresh the inspection and try again.")
+            if previous != payload.reasons:
+                record_decision(session, request, inspection_id, "", "inspection_reasons_changed",
+                                {"before": previous, "after": payload.reasons})
+            return {"id": inspection_id, "reasons": payload.reasons}
 
     @router.patch("/{inspection_id}/status")
     def update_inspection_status(inspection_id: str, request: Request, payload: InspectionStatusUpdate) -> dict:
@@ -483,6 +520,7 @@ def create_router(store) -> APIRouter:
                 "due_date": inspection.due_date.isoformat() if inspection.due_date else None,
                 "status": inspection.status,
                 "workflow_status": inspection.workflow_status,
+                "reasons": json.loads(inspection.reasons_json),
             }
 
     register_point_workflow_routes(router, store)

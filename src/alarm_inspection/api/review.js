@@ -71,6 +71,21 @@
   const inspectionStatusMessage = document.querySelector('#inspection-status-message');
   let savedInspectionStatus = 'Ready';
   let pendingStatusSave = null;
+  const reasonsMenu = document.querySelector('#inspection-reasons-menu');
+  const reasonCheckboxes = [...document.querySelectorAll('#inspection-reasons-options input')];
+  const reasonsSummary = document.querySelector('#inspection-reasons-summary');
+  const reasonsMessage = document.querySelector('#inspection-reasons-message');
+  let savedInspectionReasons = [];
+  let pendingReasonsSave = null;
+
+  function renderInspectionReasons(reasons) {
+    reasonCheckboxes.forEach(control => {
+      control.checked = reasons.includes(control.value);
+      control.disabled = pendingReasonsSave?.id === currentInspectionId;
+      fieldBaselines.set(control, control.checked);
+    });
+    reasonsSummary.textContent = reasons.length ? `${reasons.length} selected` : 'None';
+  }
   const inspectionCity = document.querySelector('#inspection-city');
   const inspectionState = document.querySelector('#inspection-state');
   const inspectionAddress = document.querySelector('#inspection-address');
@@ -303,6 +318,10 @@
         }
         if (!response.ok || result.error) throw new Error('Connection interrupted. Retrying automatically.');
         inspectionName.textContent = result.name;
+        if (pendingReasonsSave?.id !== inspectionId) {
+          savedInspectionReasons = result.reasons;
+          renderInspectionReasons(savedInspectionReasons);
+        }
         if (pendingStatusSave?.id !== inspectionId && document.activeElement !== inspectionStatus) {
           savedInspectionStatus = result.workflow_status;
           inspectionStatus.value = savedInspectionStatus;
@@ -405,6 +424,7 @@
   window.addEventListener('online', refreshSharedState);
 
   function showScreen(name) {
+    reasonsMenu.open = false;
     if (homeMenuWrap) homeMenuWrap.open = false;
     currentScreen = name; viewVersion++;
     window.PdfIntegrations?.setInspection?.(name === 'inspection' ? currentInspectionId : null);
@@ -1966,6 +1986,42 @@
     return `${item.category || 'Panel'} (${filename})`;
   }
 
+  reasonCheckboxes.forEach(control => control.addEventListener('change', async () => {
+    if (!currentInspectionId || control.disabled) return;
+    const target = {id: currentInspectionId, before: [...savedInspectionReasons],
+      after: reasonCheckboxes.filter(input => input.checked).map(input => input.value)};
+    pendingReasonsSave = target;
+    renderInspectionReasons(target.after);
+    reasonsMessage.textContent = 'Saving…';
+    try {
+      const response = await fetch(`/api/inspections/${target.id}/reasons`, {
+        method: 'PATCH', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({reasons: target.after, expected_reasons: target.before}),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Unable to save reasons. Please try again.');
+      if (currentInspectionId === target.id) {
+        viewVersion++;
+        savedInspectionReasons = result.reasons;
+        reasonsMessage.textContent = 'Reasons saved.';
+      }
+    } catch (error) {
+      if (currentInspectionId === target.id) reasonsMessage.textContent = error.message || 'Unable to save reasons. Please try again.';
+    } finally {
+      if (pendingReasonsSave === target) pendingReasonsSave = null;
+      if (currentInspectionId === target.id) renderInspectionReasons(savedInspectionReasons);
+    }
+  }));
+  document.addEventListener('click', event => {
+    if (!reasonsMenu.contains(event.target)) reasonsMenu.open = false;
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && reasonsMenu.open) {
+      reasonsMenu.open = false;
+      reasonsMenu.querySelector('summary').focus();
+    }
+  });
+
   inspectionStatus.addEventListener('change', async () => {
     if (!currentInspectionId || inspectionStatus.disabled) return;
     const target = {id: currentInspectionId, before: savedInspectionStatus, after: inspectionStatus.value};
@@ -2229,6 +2285,9 @@
     currentInspectionId = inspection.id;
     loadNfpaForms();
     inspectionName.textContent = inspection.name;
+    savedInspectionReasons = inspection.reasons;
+    renderInspectionReasons(pendingReasonsSave?.id === inspection.id ? pendingReasonsSave.after : savedInspectionReasons);
+    reasonsMessage.textContent = pendingReasonsSave?.id === inspection.id ? 'Saving…' : '';
     savedInspectionStatus = inspection.workflow_status;
     inspectionStatus.value = pendingStatusSave?.id === inspection.id ? pendingStatusSave.after : savedInspectionStatus;
     inspectionStatus.disabled = pendingStatusSave?.id === inspection.id;
