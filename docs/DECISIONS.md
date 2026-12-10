@@ -1,5 +1,9 @@
 # Decision Log
 
+## December 10, 2026 — Retire Open and add Impeded
+
+Remove Open from selectable statuses and add Impeded. Per the user's choice, new inspections default to Ready and existing Open values migrate to Ready. Preserve every other status and historical decision. Migration records each converted inspection with before/after values and the explicit system actor `system:status-options`; repeat startup does not duplicate those records. Update the PostgreSQL column default and application defaults. Existing SQLite column defaults are retained to avoid rebuilding customer tables; application inserts explicitly supply Ready. The Python API rejects Open on new status writes.
+
 ## December 10, 2026 — User-selected inspection status
 
 Add a non-null `inspections.workflow_status` column with default Open for new and existing rows. Preserve the internal `status` column used for processing and soft deletion. All authenticated users can select Open, Closed, Ready, In Progress, or Return Visit Needed beside Rename Inspection. The dedicated status endpoint validates the Python-defined choices, rejects stale updates, and records before/after values with actor and time. Status saves immediately and participates in shared refresh. Closed is a progress label; existing editing, review, mapping, deletion, and export rules remain unchanged. Startup applies the additive migration on SQLite and PostgreSQL; no historical decisions or customer uploads are rewritten.

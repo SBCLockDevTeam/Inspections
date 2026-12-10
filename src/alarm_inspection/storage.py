@@ -6,7 +6,9 @@ import os
 import logging
 import tempfile
 import time
-from datetime import date, datetime
+import json
+from uuid import uuid4
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from sqlalchemy import Boolean, Date, DateTime, String, Text, create_engine, inspect, text
@@ -35,7 +37,7 @@ class Inspection(Base):
     completion_date: Mapped[date] = mapped_column(Date)
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[str] = mapped_column(String(40), default="received")
-    workflow_status: Mapped[str] = mapped_column(String(40), default="Open", server_default="Open")
+    workflow_status: Mapped[str] = mapped_column(String(40), default="Ready", server_default="Ready")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     @property
@@ -288,7 +290,11 @@ def _ensure_inspection_columns(engine) -> None:
     }
     statements: list[str] = []
     if "workflow_status" not in existing_columns:
-        statements.append("ALTER TABLE inspections ADD COLUMN workflow_status VARCHAR(40) NOT NULL DEFAULT 'Open'")
+        statements.append("ALTER TABLE inspections ADD COLUMN workflow_status VARCHAR(40) NOT NULL DEFAULT 'Ready'")
+    elif engine.dialect.name == "postgresql":
+        column = next(c for c in inspect(engine).get_columns("inspections") if c["name"] == "workflow_status")
+        if "Open" in str(column.get("default")):
+            statements.append("ALTER TABLE inspections ALTER COLUMN workflow_status SET DEFAULT 'Ready'")
     if "custom_name" not in existing_columns:
         statements.append("ALTER TABLE inspections ADD COLUMN custom_name VARCHAR(200)")
     if "due_date" not in existing_columns:
@@ -307,6 +313,17 @@ def _ensure_inspection_columns(engine) -> None:
     with engine.begin() as connection:
         for statement in statements:
             connection.execute(text(statement))
+        migrated_ids = connection.execute(text(
+            "UPDATE inspections SET workflow_status = 'Ready' WHERE workflow_status = 'Open' RETURNING id"
+        )).scalars().all()
+        if migrated_ids:
+            connection.execute(InspectionAuditEntry.__table__.insert(), [
+                {"id": str(uuid4()), "inspection_id": ident, "point_list_id": "",
+                 "action": "inspection_status_migrated", "decided_by": "system:status-options",
+                 "decided_at": datetime.now(timezone.utc),
+                 "details_json": json.dumps({"before": "Open", "after": "Ready", "reason": "Open option retired"})}
+                for ident in migrated_ids
+            ])
         rows = connection.execute(text(
             "SELECT id, address, city, state FROM inspections WHERE city = '' OR state = '' OR city IS NULL OR state IS NULL"
         )).mappings().all()

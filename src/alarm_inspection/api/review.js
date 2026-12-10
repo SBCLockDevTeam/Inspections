@@ -69,7 +69,7 @@
   const inspectionName = document.querySelector('#inspection-name');
   const inspectionStatus = document.querySelector('#inspection-status');
   const inspectionStatusMessage = document.querySelector('#inspection-status-message');
-  let savedInspectionStatus = 'Open';
+  let savedInspectionStatus = 'Ready';
   let pendingStatusSave = null;
   const inspectionCity = document.querySelector('#inspection-city');
   const inspectionState = document.querySelector('#inspection-state');

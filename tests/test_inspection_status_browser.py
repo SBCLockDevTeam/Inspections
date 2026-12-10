@@ -54,7 +54,7 @@ def test_inspection_status_browser(tmp_path, monkeypatch):
                     await playwright.expect(page.locator('#home-screen')).to_be_visible()
                     await page.select_option('#inspection-picker', inspection_id); await page.click('#open-inspection')
                     await playwright.expect(page.locator('#inspection-screen')).to_be_visible()
-                for status in ('Closed', 'Ready', 'In Progress', 'Return Visit Needed', 'Open'):
+                for status in ('Closed', 'Ready', 'In Progress', 'Return Visit Needed', 'Impeded'):
                     await a.select_option('#inspection-status', status)
                     await playwright.expect(a.locator('#inspection-status-message')).to_have_text('Status saved.')
                     await playwright.expect(b.locator('#inspection-status')).to_have_value(status, timeout=12000)
@@ -65,7 +65,7 @@ def test_inspection_status_browser(tmp_path, monkeypatch):
                 await a.route('**/api/inspections/*/status', lambda route: route.fulfill(status=503, json={'detail': 'Try again later.'}))
                 await a.select_option('#inspection-status', 'Closed')
                 await playwright.expect(a.locator('#inspection-status-message')).to_have_text('Try again later.')
-                await playwright.expect(a.locator('#inspection-status')).to_have_value('Open')
+                await playwright.expect(a.locator('#inspection-status')).to_have_value('Impeded')
                 await a.unroute('**/api/inspections/*/status')
                 await a.set_viewport_size({'width': 390, 'height': 844})
                 await a.select_option('#inspection-status', 'Ready')

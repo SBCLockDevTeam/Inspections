@@ -121,7 +121,7 @@ def create_router(store) -> APIRouter:
                     created_at=created_at,
                 )
             )
-        return {"id": inspection_id, "name": build_inspection_name(payload.store_number, payload.city, payload.state, payload.start_date), "status": "pending_event_history", "workflow_status": "Open"}
+        return {"id": inspection_id, "name": build_inspection_name(payload.store_number, payload.city, payload.state, payload.start_date), "status": "pending_event_history", "workflow_status": "Ready"}
 
     @router.post("")
     async def create_inspection(
@@ -242,7 +242,7 @@ def create_router(store) -> APIRouter:
         return {
             "id": inspection_id,
             "status": "pending_event_history",
-            "workflow_status": "Open",
+            "workflow_status": "Ready",
             "name": build_inspection_name(store_number, city, state, inferred_date),
             "files": files,
             "accepted_points": sum(1 for d in decisions_to_store if as_bool(d.get("accepted"), default=False)),
