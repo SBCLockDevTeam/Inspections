@@ -283,12 +283,14 @@ button:active {
 #rename-inspection { width: auto; flex: 0 0 auto; margin: 0; padding: 3px 6px; font-size: 0.75rem; line-height: 1.2; border-radius: 6px; white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
 #inspection-name { font-size: calc(1.5rem - 2px); }
 .inspection-section { border: 1px solid var(--border); border-radius: 12px; margin-top: 14px; overflow: hidden; }
-#inspection-tabs { display: flex; gap: 6px; overflow-x: auto; border-bottom: 1px solid var(--border); margin-top: 18px; padding: 0 0 8px; }
-#inspection-tabs button { width: auto; flex: 0 0 auto; margin: 0; padding: 8px 14px; box-shadow: none; }
-#inspection-tabs button[aria-selected="false"] { background: var(--panel-alt); color: var(--primary-strong); border-color: var(--border); }
-#inspection-tabs button[aria-selected="true"] { background: var(--primary); color: white; }
+#inspection-tabs { display: flex; align-items: flex-end; gap: 3px; overflow-x: auto; box-shadow: inset 0 -1px var(--border); margin-top: 20px; padding: 4px 0 0; }
+#inspection-tabs button { width: auto; flex: 0 0 auto; margin: 0; padding: 11px 20px; border: 1px solid transparent; border-top: 3px solid transparent; border-bottom-color: var(--border); border-radius: 8px 8px 0 0; box-shadow: none; background: transparent; color: var(--muted); transform: none; }
+#inspection-tabs button[aria-selected="false"]:hover { background: var(--panel-alt); color: var(--primary-strong); }
+#inspection-tabs button[aria-selected="true"] { background: white; color: var(--primary-strong); border-color: var(--border); border-top-color: var(--primary); border-bottom-color: white; }
+#inspection-tabs button:focus-visible { outline: 2px solid var(--primary); outline-offset: -5px; }
+.inspection-tab-panel { margin-top: 0; border-top: 0; border-radius: 0 0 12px 12px; background: white; }
 .inspection-tab-panel[hidden] { display: none !important; }
-.inspection-panel-heading { padding: 12px 16px; margin: 0; font-size: 1rem; background: var(--panel-alt); }
+.inspection-panel-heading { padding: 16px; margin: 0; font-size: 1rem; background: white; border-bottom: 1px solid var(--border); }
 @media (max-width: 700px) { #inspection-tabs button { padding: 8px; font-size: 0.85rem; } #points-events-section .inspection-actions-row { grid-template-columns: minmax(0, 1fr); } }
 .inspection-section > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .inspection-section-body { padding: 16px; }
@@ -1234,7 +1236,7 @@ button.inspection-menu-option {
 <section id="export-form-details-section" class="inspection-section inspection-tab-panel" role="tabpanel" aria-labelledby="inspection-tab-nfpa72" hidden><h3 class="inspection-panel-heading">NFPA 72 <span id="nfpa72-progress"></span></h3><div class="inspection-section-body"><div class="form-field"><label for="nfpa-form-selector">NFPA 72 form:</label><select id="nfpa-form-selector"></select><button type="button" id="edit-nfpa-form" class="secondary">Name / Type</button><button type="button" id="add-nfpa-form" class="secondary">Add NFPA 72</button></div><div id="nfpa72-fields" class="inspection-details inspection-data-grid"></div><button type="button" id="refresh-nfpa72" class="secondary">Refresh NFPA 72</button></div></section>
 <section id="checklist-section" class="inspection-section inspection-tab-panel" role="tabpanel" aria-labelledby="inspection-tab-compliance" hidden><h3 class="inspection-panel-heading">Compliance <span id="checklist-progress"></span></h3><div class="inspection-section-body">
 <div id="compliance-fields" class="inspection-details inspection-data-grid"></div><button type="button" id="refresh-checklist" class="secondary">Refresh Compliance</button>
-</div></section><div id="checklist-message" role="status" aria-live="polite"></div></div>
+</div></section></div>
 <section id="points-events-section" class="inspection-section inspection-tab-panel" role="tabpanel" aria-labelledby="inspection-tab-points"><h3 class="inspection-panel-heading">Points Lists &amp; Events</h3><div class="inspection-section-body">
 <div class="inspection-actions-row">
   <div class="compact-field points-list-picker">
@@ -1258,6 +1260,7 @@ button.inspection-menu-option {
 <div class="accepted-header-row"><h3>Accepted Points</h3><div class="user-actions"><button type="button" id="edit-table" class="ghost">Edit</button><button type="button" id="save-table" class="ghost">Save</button><button type="button" id="save-event-dates" class="ghost">Accept Results</button><button type="button" id="reject-event-dates" class="ghost">Reject Signals</button></div></div>
 <div id="points-table-scroll" class="table-scroll" role="region" aria-label="Points List table, scroll horizontally to see all columns" tabindex="0"><table class="table"><thead><tr><th class="accepted-time-cell" scope="col" aria-label="Accepted test time" title="Accepted test time"></th><th data-help-field="points:description">Device Type</th><th>Address</th><th data-help-field="points:location">Location</th><th data-help-field="points:result">Test Result</th><th id="accepted-point-delete-heading" hidden>Actions</th></tr></thead><tbody id="accepted-points-body"></tbody></table></div>
 </div></section>
+<div id="checklist-message" role="status" aria-live="polite"></div>
 <div id="inspection-message"></div>
 <div id="inspection-busy-overlay" class="inspection-busy-overlay hidden"><div class="inspection-busy-card"><div class="inspection-busy-spinner" aria-hidden="true"></div><div id="inspection-busy-text" class="inspection-busy-text">Working...</div></div></div>
 </div>
