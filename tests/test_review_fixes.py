@@ -326,11 +326,11 @@ def test_table_save_and_clear_confirmation_in_browser(app_data):
                 playwright.expect(page.locator('#accepted-points-body')).to_contain_text('(pending)', timeout=12000)
                 page.click('#edit-table')
                 page.locator('.device-type-cell input').first.fill('Unsaved local description')
-                page.once('dialog', lambda dialog: dialog.dismiss())
-                page.click('#reject-event-dates')
+                page.click('#inspection-menu-button'); page.click('#inspection-menu-option-review-pending')
+                page.keyboard.press('Escape')
                 with store() as session:
                     assert session.query(PointListPendingEventDate).count() == 1
-                page.once('dialog', lambda dialog: dialog.accept())
+                page.click('#inspection-menu-button'); page.click('#inspection-menu-option-review-pending')
                 with page.expect_response(lambda r: r.url.endswith('/event-dates/reject')) as rejected:
                     page.click('#reject-event-dates')
                 assert rejected.value.ok

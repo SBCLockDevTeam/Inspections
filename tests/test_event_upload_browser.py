@@ -8,7 +8,7 @@ import pytest
 from playwright import async_api as playwright
 from test_pdf_integrations_browser import browser_app, login
 from test_event_device_status import workbook
-from alarm_inspection.storage import PointList, PointListDecision, PointListEventDate
+from alarm_inspection.storage import PointList, PointListDecision, PointListEventDate, PointListPendingEventDate
 
 pytestmark = pytest.mark.skipif(os.getenv('INSPECTIONS_RUN_BROWSER_TESTS') != '1', reason='Opt-in real browser tests')
 
@@ -52,6 +52,30 @@ def test_upload_review_reject_and_clear(browser_app):
                 await playwright.expect(page.locator('#inspection-message')).to_contain_text('Previous times cleared')
                 with store() as session:assert session.query(PointListEventDate).count()==0
                 await playwright.expect(page.locator('#accepted-points-body')).to_contain_text('pending')
+                await playwright.expect(page.locator('#event-results-review')).to_be_visible()
+                await playwright.expect(page.locator('#event-results-body')).to_contain_text('(pending)')
+                await playwright.expect(page.locator('.accepted-header-row #save-event-dates')).to_have_count(0)
+                await page.keyboard.press('Escape')
+                await page.click('#save-all-inspection')
+                await playwright.expect(page.locator('#inspection-message')).to_contain_text('All changes saved')
+                with store() as session:
+                    assert session.query(PointListEventDate).count()==0
+                    assert session.query(PointListPendingEventDate).count()==1
+                await page.click('#inspection-menu-button'); await page.click('#inspection-menu-option-review-pending')
+                await page.click('#reject-event-dates')
+                await playwright.expect(page.locator('#event-results-review')).not_to_be_visible()
+                with store() as session:
+                    assert session.query(PointListEventDate).count()==0
+                    assert session.query(PointListPendingEventDate).count()==0
+                await upload()
+                await page.click('#event-upload-keep')
+                await playwright.expect(page.locator('#event-results-review')).to_be_visible()
+                await page.click('#save-event-dates')
+                await playwright.expect(page.locator('#event-results-review')).not_to_be_visible()
+                await playwright.expect(page.locator('#accepted-points-body')).not_to_contain_text('(pending)')
+                with store() as session:
+                    assert session.query(PointListEventDate).count()==1
+                    assert session.query(PointListPendingEventDate).count()==0
             finally:
                 await browser.close()
     asyncio.run(check())

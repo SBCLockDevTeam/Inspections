@@ -1,5 +1,9 @@
 # Decision Log
 
+## December 10, 2026 — Explicit upload result confirmation
+
+After keeping or clearing times for an event upload, render pending times and open a second Accept/Reject modal with the exact pending matches being reviewed. Remove the two approval buttons from the Points header. Keep Review Pending Times in the inspection menu for deferred review. Ordinary Save must not accept pending evidence. Preserve existing accepted mappings, rejection audit records, and original uploads. Verify in local Docker only until production deployment is approved.
+
 ## December 10, 2026 — Inspection tabs for local review
 
 Replace the four collapsible inspection sections with accessible Points, Store Data, NFPA 72, and Compliance tabs in that order. Preserve section IDs, controls, values, save behavior, and PDF readiness navigation; tabs hide content without recreating it. Default to Points for a different inspection and retain selection on same-inspection refreshes. Keep status, reasons, Save, and the menu visible above the tabs. No schema changes are needed. Build and verify in local Docker only; production deployment requires the user's approval after review.

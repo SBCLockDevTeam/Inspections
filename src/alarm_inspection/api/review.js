@@ -1890,22 +1890,19 @@
     }));
   }
 
-  async function savePendingEventMatches() {
+  async function savePendingEventMatches(candidate) {
     if (!currentInspectionId || !currentPointListId) {
       return { skipped: true };
     }
-    const matches = [...pendingEventDates.entries()].map(([point, timestamp]) => ({
-      point,
-      timestamp,
-    }));
+    const {inspectionId, pointListId, matches} = candidate;
     if (!matches.length) {
       return { skipped: true, saved: 0 };
     }
 
-    const response = await fetch(`/api/inspections/${currentInspectionId}/event-dates/save`, {
+    const response = await fetch(`/api/inspections/${inspectionId}/event-dates/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ point_list_id: currentPointListId, matches }),
+      body: JSON.stringify({ point_list_id: pointListId, matches }),
     });
     const result = await response.json();
     if (!response.ok || result.error) {
@@ -1942,20 +1939,13 @@
       syncTableEditButtons();
     }
 
-    const pendingResult = await savePendingEventMatches();
-    if (pendingResult.error) {
-      inspectionMessage.textContent = pendingResult.error;
-      return;
-    }
 
     if (await window.PdfIntegrations?.saveDetails?.() === false) {
       inspectionMessage.textContent = 'Inspection data saved. Some Export Form Details remain unsaved; review the field messages.';
       return;
     }
     await openInspection(currentInspectionId, currentPointListId);
-    inspectionMessage.textContent = pendingResult.saved
-      ? `All changes saved. Accepted ${pendingResult.saved} pending event matches.`
-      : 'All changes saved.';
+    inspectionMessage.textContent = 'All changes saved.';
   }
 
   async function blobLooksLikePdf(blob) {
@@ -2881,6 +2871,35 @@
 
   const eventUploadReview = document.querySelector('#event-upload-review');
   let eventUploadCandidate = null;
+  const eventResultsReview = document.querySelector('#event-results-review');
+  const eventResultsMessage = document.querySelector('#event-results-message');
+  let eventResultsCandidate = null;
+  eventResultsReview.addEventListener('cancel', event => {
+    if (eventResultsReview.querySelector('button:disabled')) event.preventDefault();
+  });
+  function reviewPendingTimes() {
+    closeInspectionMenu();
+    activateInspectionTab('points-events-section');
+    if (!pendingEventDates.size) {
+      inspectionMessage.textContent = 'No pending times to review.';
+      return;
+    }
+    eventResultsCandidate = {inspectionId: currentInspectionId, pointListId: currentPointListId,
+      matches: [...pendingEventDates].map(([point, timestamp]) => ({point, timestamp}))};
+    document.querySelector('#event-results-summary').textContent = `${eventResultsCandidate.matches.length} pending times. Accept to save them, or reject to discard them. Existing accepted times are kept.`;
+    const body = document.querySelector('#event-results-body');
+    body.replaceChildren();
+    for (const match of eventResultsCandidate.matches) {
+      const row = document.createElement('tr');
+      for (const value of [match.point, `${match.timestamp} (pending)`]) {
+        const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
+      }
+      body.append(row);
+    }
+    eventResultsMessage.textContent = '';
+    if (!eventResultsReview.open) eventResultsReview.showModal();
+  }
+  document.querySelector('#inspection-menu-option-review-pending').addEventListener('click', reviewPendingTimes);
   eventUploadReview.addEventListener('cancel', event => event.preventDefault());
   for (const action of ['keep', 'clear', 'reject']) {
     document.querySelector('#event-upload-' + action).addEventListener('click', async () => {
@@ -2906,6 +2925,7 @@
               for (const point of inspectionPoints) {
                 point.event_date = '';
                 point.editableEventDate = '';
+                if (point.serverValues) point.serverValues.event_date = '';
               }
             }
             pendingEventDates = new Map((result.pending_matches || []).map(match => [Number(match.point), match.timestamp]));
@@ -2916,8 +2936,9 @@
             renderVisibleAcceptedPoints();
           }
           inspectionMessage.textContent = action === 'reject' ? 'Upload canceled. Existing times are unchanged.'
-            : action === 'clear' ? 'Previous times cleared. Review the new matches, then click Accept Results.'
-            : 'Existing accepted times retained. Review the added matches, then click Accept Results.';
+            : action === 'clear' ? 'Previous times cleared. Review the pending times.'
+            : 'Existing accepted times retained. Review the pending times.';
+          if (action !== 'reject') reviewPendingTimes();
         }
       } catch (error) { status.textContent = error.message; }
       finally { buttons.forEach(button => {button.disabled = false;}); }
@@ -3044,12 +3065,10 @@
       inspectionMessage.textContent = 'No pending signals to reject.';
       return;
     }
-    const inspectionId = currentInspectionId;
-    const pointListId = currentPointListId;
-    const matches = [...pendingEventDates].map(([point, timestamp]) => ({ point, timestamp }));
-    if (!window.confirm(`Reject ${matches.length} pending signals for this Points List? Accepted results will be kept.`)) return;
-    const button = event.currentTarget;
-    button.disabled = true;
+    const {inspectionId, pointListId, matches} = eventResultsCandidate;
+    const buttons = [...eventResultsReview.querySelectorAll('button')];
+    buttons.forEach(button => { button.disabled = true; });
+    eventResultsMessage.textContent = 'Rejecting pending times…';
     try {
       const response = await fetch(`/api/inspections/${inspectionId}/event-dates/reject`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -3066,10 +3085,11 @@
         }
         renderVisibleAcceptedPoints();
         inspectionMessage.textContent = `Rejected ${result.rejected} pending signals. Accepted results are unchanged.`;
+        eventResultsReview.close();
       }
     } catch (error) {
-      if (currentInspectionId === inspectionId && currentPointListId === pointListId) inspectionMessage.textContent = error.message;
-    } finally { button.disabled = false; }
+      eventResultsMessage.textContent = error.message;
+    } finally { buttons.forEach(button => { button.disabled = false; }); }
   });
 
   saveEventDatesButton?.addEventListener('click', async () => {
@@ -3085,14 +3105,18 @@
       inspectionMessage.textContent = 'No pending dates to accept.';
       return;
     }
-    inspectionMessage.textContent = 'Accepting matched results...';
-    const result = await savePendingEventMatches();
-    if (result.error) {
-      inspectionMessage.textContent = result.error;
-      return;
-    }
-    await openInspection(currentInspectionId, currentPointListId);
-    inspectionMessage.textContent = `Saved ${result.saved} new dates. Ignored existing: ${result.ignoredExisting}.`;
+    const candidate = eventResultsCandidate;
+    const buttons = [...eventResultsReview.querySelectorAll('button')];
+    buttons.forEach(button => { button.disabled = true; });
+    eventResultsMessage.textContent = 'Accepting matched results…';
+    try {
+      const result = await savePendingEventMatches(candidate);
+      if (result.error) throw new Error(result.error);
+      await openInspection(candidate.inspectionId, candidate.pointListId);
+      eventResultsReview.close();
+      inspectionMessage.textContent = `Saved ${result.saved} new dates. Ignored existing: ${result.ignoredExisting}.`;
+    } catch (error) { eventResultsMessage.textContent = error.message; }
+    finally { buttons.forEach(button => { button.disabled = false; }); }
   });
 
   saveAllInspectionButton?.addEventListener('click', async () => {
