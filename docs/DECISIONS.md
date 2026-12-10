@@ -1,5 +1,9 @@
 # Decision Log
 
+## December 10, 2026 — Inline pending-time approval
+
+Replace the second upload confirmation modal with centered Accept and Reject buttons above the Points table. Keep pending times visible in that table. Show the buttons only while pending times exist, including after reopening an inspection or receiving live updates; hide them after acceptance or rejection resolves all pending times. Ordinary Save still does not accept pending evidence.
+
 ## December 10, 2026 — Explicit upload result confirmation
 
 After keeping or clearing times for an event upload, render pending times and open a second Accept/Reject modal with the exact pending matches being reviewed. Remove the two approval buttons from the Points header. Keep Review Pending Times in the inspection menu for deferred review. Ordinary Save must not accept pending evidence. Preserve existing accepted mappings, rejection audit records, and original uploads. Verify in local Docker only until production deployment is approved.

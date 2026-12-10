@@ -36,6 +36,7 @@ def test_upload_review_reject_and_clear(browser_app):
                 await login(page,base)
                 await page.select_option('#inspection-picker',inspection)
                 await page.click('#open-inspection')
+                await playwright.expect(page.locator('#event-results-actions')).not_to_be_visible()
                 await upload()
                 await playwright.expect(page.locator('#event-upload-summary')).to_contain_text('No times have been changed')
                 await page.click('#event-upload-reject')
@@ -52,26 +53,23 @@ def test_upload_review_reject_and_clear(browser_app):
                 await playwright.expect(page.locator('#inspection-message')).to_contain_text('Previous times cleared')
                 with store() as session:assert session.query(PointListEventDate).count()==0
                 await playwright.expect(page.locator('#accepted-points-body')).to_contain_text('pending')
-                await playwright.expect(page.locator('#event-results-review')).to_be_visible()
-                await playwright.expect(page.locator('#event-results-body')).to_contain_text('(pending)')
+                await playwright.expect(page.locator('#event-results-actions')).to_be_visible()
                 await playwright.expect(page.locator('.accepted-header-row #save-event-dates')).to_have_count(0)
-                await page.keyboard.press('Escape')
                 await page.click('#save-all-inspection')
                 await playwright.expect(page.locator('#inspection-message')).to_contain_text('All changes saved')
                 with store() as session:
                     assert session.query(PointListEventDate).count()==0
                     assert session.query(PointListPendingEventDate).count()==1
-                await page.click('#inspection-menu-button'); await page.click('#inspection-menu-option-review-pending')
                 await page.click('#reject-event-dates')
-                await playwright.expect(page.locator('#event-results-review')).not_to_be_visible()
+                await playwright.expect(page.locator('#event-results-actions')).not_to_be_visible()
                 with store() as session:
                     assert session.query(PointListEventDate).count()==0
                     assert session.query(PointListPendingEventDate).count()==0
                 await upload()
                 await page.click('#event-upload-keep')
-                await playwright.expect(page.locator('#event-results-review')).to_be_visible()
+                await playwright.expect(page.locator('#event-results-actions')).to_be_visible()
                 await page.click('#save-event-dates')
-                await playwright.expect(page.locator('#event-results-review')).not_to_be_visible()
+                await playwright.expect(page.locator('#event-results-actions')).not_to_be_visible()
                 await playwright.expect(page.locator('#accepted-points-body')).not_to_contain_text('(pending)')
                 with store() as session:
                     assert session.query(PointListEventDate).count()==1

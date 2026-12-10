@@ -382,6 +382,7 @@
         rememberResponse('event-history-files', uploads);
         const points = result.accepted_points || [];
         pendingEventDates = new Map(points.filter((point) => point.pending_event_date && !point.event_date).map((point) => [Number(point.address), point.pending_event_date]));
+        syncEventResultActions();
         if (tableEditable) {
           // Merge untouched fields while preserving each local table edit.
           for (const point of inspectionPoints) {
@@ -1551,6 +1552,7 @@
   }
 
   function renderVisibleAcceptedPoints() {
+    syncEventResultActions();
     const scrollRegion = document.querySelector('#points-table-scroll');
     const previousScroll = scrollRegion.scrollLeft;
     acceptedPointsBody.closest('table').classList.toggle('table-editing', tableEditable);
@@ -2871,35 +2873,13 @@
 
   const eventUploadReview = document.querySelector('#event-upload-review');
   let eventUploadCandidate = null;
-  const eventResultsReview = document.querySelector('#event-results-review');
-  const eventResultsMessage = document.querySelector('#event-results-message');
-  let eventResultsCandidate = null;
-  eventResultsReview.addEventListener('cancel', event => {
-    if (eventResultsReview.querySelector('button:disabled')) event.preventDefault();
-  });
-  function reviewPendingTimes() {
-    closeInspectionMenu();
-    activateInspectionTab('points-events-section');
-    if (!pendingEventDates.size) {
-      inspectionMessage.textContent = 'No pending times to review.';
-      return;
-    }
-    eventResultsCandidate = {inspectionId: currentInspectionId, pointListId: currentPointListId,
+  function pendingResultsCandidate() {
+    return {inspectionId: currentInspectionId, pointListId: currentPointListId,
       matches: [...pendingEventDates].map(([point, timestamp]) => ({point, timestamp}))};
-    document.querySelector('#event-results-summary').textContent = `${eventResultsCandidate.matches.length} pending times. Accept to save them, or reject to discard them. Existing accepted times are kept.`;
-    const body = document.querySelector('#event-results-body');
-    body.replaceChildren();
-    for (const match of eventResultsCandidate.matches) {
-      const row = document.createElement('tr');
-      for (const value of [match.point, `${match.timestamp} (pending)`]) {
-        const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
-      }
-      body.append(row);
-    }
-    eventResultsMessage.textContent = '';
-    if (!eventResultsReview.open) eventResultsReview.showModal();
   }
-  document.querySelector('#inspection-menu-option-review-pending').addEventListener('click', reviewPendingTimes);
+  function syncEventResultActions() {
+    document.querySelector('#event-results-actions').hidden = !pendingEventDates.size;
+  }
   eventUploadReview.addEventListener('cancel', event => event.preventDefault());
   for (const action of ['keep', 'clear', 'reject']) {
     document.querySelector('#event-upload-' + action).addEventListener('click', async () => {
@@ -2938,7 +2918,7 @@
           inspectionMessage.textContent = action === 'reject' ? 'Upload canceled. Existing times are unchanged.'
             : action === 'clear' ? 'Previous times cleared. Review the pending times.'
             : 'Existing accepted times retained. Review the pending times.';
-          if (action !== 'reject') reviewPendingTimes();
+          if (action !== 'reject') activateInspectionTab('points-events-section');
         }
       } catch (error) { status.textContent = error.message; }
       finally { buttons.forEach(button => {button.disabled = false;}); }
@@ -3065,10 +3045,10 @@
       inspectionMessage.textContent = 'No pending signals to reject.';
       return;
     }
-    const {inspectionId, pointListId, matches} = eventResultsCandidate;
-    const buttons = [...eventResultsReview.querySelectorAll('button')];
+    const {inspectionId, pointListId, matches} = pendingResultsCandidate();
+    const buttons = [...document.querySelectorAll('#event-results-actions button')];
     buttons.forEach(button => { button.disabled = true; });
-    eventResultsMessage.textContent = 'Rejecting pending times…';
+    inspectionMessage.textContent = 'Rejecting pending times…';
     try {
       const response = await fetch(`/api/inspections/${inspectionId}/event-dates/reject`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -3085,10 +3065,10 @@
         }
         renderVisibleAcceptedPoints();
         inspectionMessage.textContent = `Rejected ${result.rejected} pending signals. Accepted results are unchanged.`;
-        eventResultsReview.close();
+        syncEventResultActions();
       }
     } catch (error) {
-      eventResultsMessage.textContent = error.message;
+      inspectionMessage.textContent = error.message;
     } finally { buttons.forEach(button => { button.disabled = false; }); }
   });
 
@@ -3105,17 +3085,17 @@
       inspectionMessage.textContent = 'No pending dates to accept.';
       return;
     }
-    const candidate = eventResultsCandidate;
-    const buttons = [...eventResultsReview.querySelectorAll('button')];
+    const candidate = pendingResultsCandidate();
+    const buttons = [...document.querySelectorAll('#event-results-actions button')];
     buttons.forEach(button => { button.disabled = true; });
-    eventResultsMessage.textContent = 'Accepting matched results…';
+    inspectionMessage.textContent = 'Accepting matched results…';
     try {
       const result = await savePendingEventMatches(candidate);
       if (result.error) throw new Error(result.error);
       await openInspection(candidate.inspectionId, candidate.pointListId);
-      eventResultsReview.close();
+      syncEventResultActions();
       inspectionMessage.textContent = `Saved ${result.saved} new dates. Ignored existing: ${result.ignoredExisting}.`;
-    } catch (error) { eventResultsMessage.textContent = error.message; }
+    } catch (error) { inspectionMessage.textContent = error.message; }
     finally { buttons.forEach(button => { button.disabled = false; }); }
   });
 
