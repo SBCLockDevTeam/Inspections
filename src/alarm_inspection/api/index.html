@@ -408,13 +408,13 @@ button:active {
   margin: 0;
   padding: 4px 8px;
 }
-#inspection-menu-button {
+#inspection-menu-button, #home-menu-button {
   width: auto;
   margin: 0;
   padding: 4px 8px;
   min-width: 44px;
 }
-#inspection-menu {
+#inspection-menu, #home-menu {
   position: absolute;
   right: 0;
   top: 38px;
@@ -426,6 +426,10 @@ button:active {
   box-shadow: var(--shadow);
   z-index: 20;
 }
+.home-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.home-heading h2 { margin: 0; }
+#home-menu-button { list-style: none; cursor: pointer; border-radius: 10px; background: var(--panel-alt); color: var(--primary-strong); text-align: center; }
+#home-menu-button::-webkit-details-marker { display: none; }
 .inspection-menu-option {
   width: 100%;
   margin: 0;
@@ -1096,12 +1100,16 @@ button.inspection-menu-option {
 </div>
 
 <div id="home-screen" class="card hidden">
-<h2>Start</h2>
+<div class="home-heading"><h2>Start</h2>
+<details id="home-menu-wrap" class="inspection-menu-wrap">
+<summary id="home-menu-button" aria-label="Main menu" title="Main menu">☰</summary>
+<div id="home-menu">
+<button type="button" id="delete-inspection" class="inspection-menu-option">Delete Inspection</button>
+<button type="button" id="start-create" class="inspection-menu-option">Create New Inspection</button>
+<button type="button" id="refresh-inspections" class="inspection-menu-option">Refresh List</button>
+</div></details></div>
 <div class="form-field"><label for="inspection-picker">Existing inspections:</label>
 <div class="row"><select id="inspection-picker"></select><button type="button" id="open-inspection" class="ghost">Open Inspection</button></div></div>
-<button type="button" id="refresh-inspections" class="secondary">Refresh List</button>
-<button type="button" id="start-create">Create New Inspection</button>
-<button type="button" id="delete-inspection" class="danger">Delete Inspection</button>
 <div id="home-message"></div>
 </div>
 

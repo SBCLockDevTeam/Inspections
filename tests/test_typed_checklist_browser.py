@@ -63,7 +63,7 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                 ids = {task['text']:task['id'] for task in tasks}
                 assert next(task for task in tasks if task['text']=='Condition')['options'] == ['Ready','Needs repair']
                 for page in (b,c):
-                    await page.click('#refresh-inspections'); await page.select_option('#inspection-picker',inspection_id); await page.click('#open-inspection')
+                    await page.click('#home-menu-button'); await page.click('#refresh-inspections'); await page.select_option('#inspection-picker',inspection_id); await page.click('#open-inspection')
                     await playwright.expect(page.locator('#inspection-screen')).to_be_visible()
                 assert await b.locator(f'#export-form-details-section #checklist-task-{ids["Panel serial"]}').count()==1
                 assert await b.locator(f'#checklist-section #checklist-task-{ids["Panel serial"]}').count()==0
@@ -265,11 +265,11 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                     response = await page.request.post(base+'/api/admin/inspection-tasks',data={'text':f'Compliance field {index}','section':'compliance','input_type':'textbox'})
                     assert response.status==201
                 await page.click('#back-home-from-admin')
-                await page.click('#start-create')
+                await page.click('#home-menu-button'); await page.click('#start-create')
                 await playwright.expect(page.locator('#new-inspector')).to_have_value('Office technician')
                 await playwright.expect(page.locator('label[for="new-inspector"]')).to_have_text('Lead Inspector:')
                 await page.click('#cancel-new-inspection')
-                await page.click('#refresh-inspections'); await page.select_option('#inspection-picker', inspection); await page.click('#open-inspection')
+                await page.click('#home-menu-button'); await page.click('#refresh-inspections'); await page.select_option('#inspection-picker', inspection); await page.click('#open-inspection')
                 await playwright.expect(page.locator('#inspection-inspector')).to_have_value('')
                 await playwright.expect(page.locator('#inspection-city')).to_have_value('Norfolk')
                 await playwright.expect(page.locator('label[for="inspection-inspector"]')).to_have_text('Lead Inspector:')

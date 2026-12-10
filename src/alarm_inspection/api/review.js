@@ -54,6 +54,8 @@
   const cancelNewInspectionButton = document.querySelector('#cancel-new-inspection');
   let savingNewInspection = false;
   const startCreateButton = document.querySelector('#start-create');
+  const homeMenuWrap = document.querySelector('#home-menu-wrap');
+  const homeMenuButton = document.querySelector('#home-menu-button');
   const backHomeFromCreate = document.querySelector('#back-home-from-create');
   const homeLinkFromInspection = document.querySelector('#home-link-from-inspection');
   const refreshInspectionsButton = document.querySelector('#refresh-inspections');
@@ -394,6 +396,7 @@
   window.addEventListener('online', refreshSharedState);
 
   function showScreen(name) {
+    if (homeMenuWrap) homeMenuWrap.open = false;
     currentScreen = name; viewVersion++;
     window.PdfIntegrations?.setInspection?.(name === 'inspection' ? currentInspectionId : null);
     loginScreen?.classList.toggle('hidden', name !== 'login');
@@ -2394,12 +2397,24 @@
     inspectionMenu?.classList.toggle('hidden');
   });
 
+  homeMenuWrap?.addEventListener('click', (event) => {
+    if (event.target.closest('button')) homeMenuWrap.open = false;
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && homeMenuWrap?.open) {
+      homeMenuWrap.open = false;
+      homeMenuButton.focus();
+    }
+  });
   document.addEventListener('click', (event) => {
     if (!(event.target instanceof Node)) {
       return;
     }
     if (avatarWrap && !avatarWrap.contains(event.target)) {
       avatarMenu?.classList.add('hidden');
+    }
+    if (homeMenuWrap && !homeMenuWrap.contains(event.target)) {
+      homeMenuWrap.open = false;
     }
     if (inspectionMenuWrap && !inspectionMenuWrap.contains(event.target)) {
       closeInspectionMenu();
