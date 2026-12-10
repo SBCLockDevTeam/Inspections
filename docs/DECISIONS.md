@@ -1,5 +1,9 @@
 # Decision Log
 
+## December 10, 2026 — Inspection tabs for local review
+
+Replace the four collapsible inspection sections with accessible Points, Store Data, NFPA 72, and Compliance tabs in that order. Preserve section IDs, controls, values, save behavior, and PDF readiness navigation; tabs hide content without recreating it. Default to Points for a different inspection and retain selection on same-inspection refreshes. Keep status, reasons, Save, and the menu visible above the tabs. No schema changes are needed. Build and verify in local Docker only; production deployment requires the user's approval after review.
+
 ## December 10, 2026 — Dashboard reasons and column order
 
 Reorder the dashboard to Inspection Name, Assigned, Status, Reason, Start Date, Due Date. Render every saved reason as plain text separated by semicolons; sort Reason by that displayed text, with empty selections last in either direction. Use the existing reasons collection data and shared refresh. No API, schema, or inspection data changes are required.

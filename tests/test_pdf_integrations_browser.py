@@ -330,7 +330,7 @@ def test_missing_integration_asset_does_not_break_existing_inspection_entry(brow
                 await page.route('**/integrations.js',lambda route:route.abort())
                 await login(page,base);await page.select_option('#inspection-picker',inspection);await page.click('#open-inspection')
                 await playwright.expect(page.locator('#inspection-screen')).to_be_visible()
-                await page.fill('#inspection-address','Saved without the optional PDF asset');await page.locator('#inspection-name').click()
+                await page.click('#inspection-tab-store-data');await page.fill('#inspection-address','Saved without the optional PDF asset');await page.locator('#inspection-name').click()
                 await playwright.expect(page.locator('#inspection-message')).to_contain_text('saved',timeout=12000)
                 assert client.get(f'/api/inspections/{inspection}').json()['address']=='Saved without the optional PDF asset'
                 assert not errors

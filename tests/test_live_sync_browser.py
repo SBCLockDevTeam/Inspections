@@ -77,6 +77,7 @@ def test_shared_changes_reach_other_sessions_without_reloading(tmp_path, monkeyp
                 assert await region.evaluate('(el) => el.scrollWidth > el.clientWidth')
                 await region.evaluate('(el) => { el.scrollLeft = el.scrollWidth; }')
                 last_input = b.locator('#accepted-points-body tr td').nth(4).locator('input')
+                await last_input.scroll_into_view_if_needed()
                 edge = await region.bounding_box(); last = await last_input.bounding_box()
                 assert last['x'] >= edge['x'] and last['x'] + last['width'] <= edge['x'] + edge['width'] + 1
                 await last_input.focus(); await last_input.press('End')
@@ -93,16 +94,17 @@ def test_shared_changes_reach_other_sessions_without_reloading(tmp_path, monkeyp
                 await a.request.post(base + f'/api/inspections/{inspection_id}/accepted-points/save', data={'point_list_id': list_id, 'rows': [{'id': point_id, 'address': '1', 'text': 'Smoke', 'location': 'Remote location', 'event_date': ''}]})
                 await playwright.expect(b.locator('#accepted-points-body tr td').nth(3).locator('input')).to_have_value('Remote location', timeout=12000)
                 await playwright.expect(cell_b.locator('input')).to_have_value('Unsaved local device')
-                await a.locator('#inspection-checklist input[data-checklist-choice="Yes"]').check()
+                await a.click('#inspection-tab-compliance');await a.locator('#inspection-checklist input[data-checklist-choice="Yes"]').check()
                 await playwright.expect(b.locator('#inspection-checklist input[data-checklist-choice="Yes"]')).to_be_checked(timeout=12000)
-                await b.locator('#inspection-checklist input[data-checklist-choice="Yes"]').uncheck()
+                await b.click('#inspection-tab-compliance');await b.locator('#inspection-checklist input[data-checklist-choice="Yes"]').uncheck()
                 await playwright.expect(a.locator('#inspection-checklist input[data-checklist-choice="Yes"]')).not_to_be_checked(timeout=12000)
                 # Store Data only sends the local field; remote address and inspector survive.
-                await b.fill('#inspection-city', 'Roanoke'); await b.locator('#inspection-city').dispatch_event('change')
+                await b.click('#inspection-tab-store-data');await b.fill('#inspection-city', 'Roanoke'); await b.locator('#inspection-city').dispatch_event('change')
                 await playwright.expect(a.locator('#inspection-city')).to_have_value('Roanoke', timeout=12000)
                 persisted = await a.request.get(base + f'/api/inspections/{inspection_id}')
                 assert (await persisted.json())['inspector_name'] == 'Original inspector'
                 # A dropped connection catches up automatically after reconnect.
+                await a.click('#inspection-tab-points');await b.click('#inspection-tab-points')
                 await b.route('**/api/**', lambda route: route.abort())
                 async with a.expect_response(lambda r: '/highlight' in r.url and r.request.method == 'PATCH'):
                     await cell_a.dblclick()

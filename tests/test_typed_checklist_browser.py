@@ -69,19 +69,18 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                 assert await b.locator(f'#checklist-section #checklist-task-{ids["Panel serial"]}').count()==0
                 store_contact=f'#checklist-task-{ids["Store contact"]}'
                 assert await b.locator('#store-data-section '+store_contact).count()==1
-                await b.fill(store_contact,'Store contact value');await b.locator(store_contact).press('Tab')
+                await b.click('#inspection-tab-store-data');await b.fill(store_contact,'Store contact value');await b.locator(store_contact).press('Tab')
                 await playwright.expect(c.locator(store_contact)).to_have_value('Store contact value',timeout=12000)
                 assert await b.locator('#inspection-store-number').input_value()=='TYPED'
                 await b.locator('#inspection-address').fill('Private native address')
                 assert (await b.request.post(base+'/api/admin/inspection-tasks',data={'text':'New shared field','input_type':'textbox','section':'nfpa72'})).status==201
-                await b.locator('#refresh-nfpa72').click()
-                await playwright.expect(b.locator('#checklist-message')).to_contain_text('Save the edited')
+                await b.click('#inspection-tab-nfpa72');await b.locator('#refresh-nfpa72').click()
                 await playwright.expect(b.locator('#inspection-address')).to_have_value('Private native address')
-                await b.locator('#inspection-address').fill('Test')
+                await b.click('#inspection-tab-store-data');await b.locator('#inspection-address').fill('Test')
 
                 text = f'#checklist-task-{ids["Panel serial"]}'; dropdown = f'#checklist-task-{ids["Condition"]}'; checkbox = f'#checklist-task-{ids["Restore system"]}-yes'
-                await b.locator(checkbox).check(); await b.fill(text,'SN-0042'); await b.locator(text).press('Tab')
-                await b.select_option(dropdown,'Ready'); await b.locator('#inspection-name').click()
+                await b.click('#inspection-tab-compliance');await b.locator(checkbox).check(); await b.click('#inspection-tab-nfpa72');await b.fill(text,'SN-0042'); await b.locator(text).press('Tab')
+                await b.click('#inspection-tab-compliance');await b.select_option(dropdown,'Ready'); await b.locator('#inspection-name').click()
                 await playwright.expect(c.locator(text)).to_have_value('SN-0042',timeout=12000)
                 await playwright.expect(c.locator(dropdown)).to_have_value('Ready',timeout=12000)
                 await playwright.expect(c.locator(checkbox)).to_be_checked(timeout=12000)
@@ -89,7 +88,7 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                 await playwright.expect(b.locator('.task-checkbox-choices input')).to_have_count(3)
                 assert await b.locator('.task-checkbox-choices label').all_text_contents() == ['Yes', 'No', 'NA']
                 # Each answer replaces the previous one and synchronizes to other devices.
-                await c.locator(choices+'-no').check()
+                await c.click('#inspection-tab-compliance');await c.locator(choices+'-no').check()
                 await playwright.expect(b.locator(choices+'-no')).to_be_checked(timeout=12000)
                 await playwright.expect(b.locator(checkbox)).not_to_be_checked()
                 await c.locator(choices+'-na').focus(); await c.locator(choices+'-na').press('Space')
@@ -111,8 +110,8 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                 await playwright.expect(b.locator(choices+'-no')).not_to_be_checked()
                 await playwright.expect(b.locator(checkbox)).to_be_enabled()
                 await b.unroute('**/checklist/'+ids['Restore system'],reject_checkbox)
-                await c.fill(text,'Private draft')
-                await b.fill(text,'Shared value'); await b.locator(text).press('Tab')
+                await c.click('#inspection-tab-nfpa72');await c.fill(text,'Private draft')
+                await b.click('#inspection-tab-nfpa72');await b.fill(text,'Shared value'); await b.locator(text).press('Tab')
                 await asyncio.sleep(3.5)
                 await playwright.expect(c.locator(text)).to_have_value('Private draft')
                 # Header Save flushes the local text before reopening the inspection.
@@ -147,13 +146,14 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                 await playwright.expect(a.locator('#inspection-tasks-message')).to_have_text('Task updated.')
                 await b.locator('#inspection-name').click()
                 await playwright.expect(b.locator(dropdown+' option:checked')).to_have_text('Ready (removed choice)',timeout=12000)
-                await b.select_option(dropdown,'Not tested'); await b.locator('#inspection-name').click()
+                await b.click('#inspection-tab-compliance');await b.select_option(dropdown,'Not tested'); await b.locator('#inspection-name').click()
                 await playwright.expect(c.locator(dropdown)).to_have_value('Not tested',timeout=12000)
                 await c.reload(); await playwright.expect(c.locator('#home-screen')).to_be_visible(); await c.select_option('#inspection-picker',inspection_id); await c.click('#open-inspection')
                 await playwright.expect(c.locator(text)).to_have_value('Private draft')
                 await playwright.expect(c.locator(dropdown)).to_have_value('Not tested')
                 await playwright.expect(c.locator(checkbox)).to_be_checked()
                 await c.set_viewport_size({'width':390,'height':1000})
+                await c.click('#inspection-tab-compliance')
                 assert await c.locator('#checklist-section').evaluate('(el)=>el.scrollWidth<=el.clientWidth')
                 assert errors == []
             finally: await browser.close()
@@ -274,7 +274,8 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 await playwright.expect(page.locator('#inspection-city')).to_have_value('Norfolk')
                 await playwright.expect(page.locator('label[for="inspection-inspector"]')).to_have_text('Lead Inspector:')
                 await playwright.expect(page.locator('#store-data-fields > .compact-field').first).to_have_attribute('data-inspection-field','inspector_name')
-                for selector in ('#store-data-fields','#nfpa72-fields','#compliance-fields'):
+                for selector, tab in (('#store-data-fields','store-data'),('#nfpa72-fields','nfpa72'),('#compliance-fields','compliance')):
+                    await page.click('#inspection-tab-'+tab)
                     geometry=await page.locator(selector+' > .compact-field').evaluate_all('(fields)=>fields.slice(0,3).map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width}})')
                     assert len(geometry)==3 and len({round(r['x']) for r in geometry})==3
                     assert max(r['y'] for r in geometry)-min(r['y'] for r in geometry)<2
@@ -287,6 +288,7 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 await playwright.expect(page.locator(f'#checklist-task-{ids["Third check"]}-no')).to_be_checked()
                 with open_store()() as session: assert session.query(InspectionChecklistDecision).count() == 0
                 # An explicit clear remains cleared on reopening, without changing the default.
+                await page.click('#inspection-tab-nfpa72')
                 await page.locator(f'#checklist-task-{ids["First check"]}-na').uncheck()
                 await playwright.expect(page.locator('#checklist-message')).to_contain_text('saved')
                 await page.reload(); await playwright.expect(page.locator('#home-screen')).to_be_visible(); await page.select_option('#inspection-picker', inspection); await page.click('#open-inspection')

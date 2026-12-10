@@ -77,6 +77,7 @@ def test_latest_details_win_when_autosaves_are_delayed(tmp_path, monkeypatch):
                 }.items():
                     await page.fill("#new-" + field, value)
                 await page.click("#save-new-inspection")
+                await page.click("#inspection-tab-store-data")
                 await playwright.expect(page.locator("#inspection-name")).to_have_text("0042-Norfolk-VA-09-2026")
                 inspections = await page.request.get(base + "/api/inspections")
                 inspection_id = (await inspections.json())[0]["id"]
@@ -87,6 +88,7 @@ def test_latest_details_win_when_autosaves_are_delayed(tmp_path, monkeypatch):
                 await page.reload()
                 await page.locator("#inspection-picker").select_option(inspection_id)
                 await page.click("#open-inspection")
+                await page.click("#inspection-tab-store-data")
                 await playwright.expect(page.locator("#inspection-due-date")).to_have_value("2026-12-01")
                 async with page.expect_response(lambda r: r.request.method == "PATCH" and r.url.endswith(inspection_id)):
                     await page.fill("#inspection-due-date", "")

@@ -67,6 +67,35 @@
   const inspectionStoreNumber = document.querySelector('#inspection-store-number');
   const inspectionStoreType = document.querySelector('#inspection-store-type');
   const inspectionName = document.querySelector('#inspection-name');
+  const inspectionTabs = [...document.querySelectorAll('#inspection-tabs [role="tab"]')];
+  function activateInspectionTab(panelId, focus = false) {
+    for (const tab of inspectionTabs) {
+      const selected = tab.getAttribute('aria-controls') === panelId;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      document.getElementById(tab.getAttribute('aria-controls')).hidden = !selected;
+      if (selected && focus) tab.focus();
+    }
+  }
+  window.InspectionNavigation = {
+    reveal(element) {
+      const panel = element?.closest('.inspection-tab-panel');
+      if (panel) activateInspectionTab(panel.id);
+    },
+  };
+  inspectionTabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => activateInspectionTab(tab.getAttribute('aria-controls')));
+    tab.addEventListener('keydown', event => {
+      let next;
+      if (event.key === 'ArrowRight') next = (index + 1) % inspectionTabs.length;
+      if (event.key === 'ArrowLeft') next = (index + inspectionTabs.length - 1) % inspectionTabs.length;
+      if (event.key === 'Home') next = 0;
+      if (event.key === 'End') next = inspectionTabs.length - 1;
+      if (next === undefined) return;
+      event.preventDefault();
+      activateInspectionTab(inspectionTabs[next].getAttribute('aria-controls'), true);
+    });
+  });
   const inspectionStatus = document.querySelector('#inspection-status');
   const inspectionStatusMessage = document.querySelector('#inspection-status-message');
   let savedInspectionStatus = 'Ready';
@@ -2282,7 +2311,10 @@
     showMissingOnly = false;
     tableEditable = false;
     syncTableEditButtons();
-    if (currentInspectionId !== inspection.id) selectedNfpaForm = '';
+    if (currentInspectionId !== inspection.id) {
+      selectedNfpaForm = '';
+      activateInspectionTab('points-events-section');
+    }
     currentInspectionId = inspection.id;
     loadNfpaForms();
     inspectionName.textContent = inspection.name;
@@ -2696,6 +2728,7 @@
   });
 
   inspectionMenuDeletePointListOption?.addEventListener('click', async () => {
+    activateInspectionTab('points-events-section');
     closeInspectionMenu();
     if (!currentInspectionId) {
       inspectionMessage.textContent = 'No inspection selected.';
@@ -2956,6 +2989,7 @@
   });
 
   inspectionMenuToggleMissingOption?.addEventListener('click', () => {
+    activateInspectionTab('points-events-section');
     closeInspectionMenu();
     showMissingOnly = !showMissingOnly;
     syncMissingToggleLabel();
@@ -3064,6 +3098,7 @@
   });
 
   inspectionMenuClearDatesOption?.addEventListener('click', async () => {
+    activateInspectionTab('points-events-section');
     closeInspectionMenu();
     if (!currentInspectionId) {
       inspectionMessage.textContent = 'No inspection selected.';
