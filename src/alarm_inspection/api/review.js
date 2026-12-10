@@ -1206,13 +1206,14 @@
   const dashboardBody = document.querySelector('#inspection-dashboard-body');
   const dashboardSortButtons = document.querySelectorAll('[data-inspection-sort]');
   const dashboardCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  const dashboardValue = (item, key) => key === 'reasons' ? (item.reasons || []).join('; ') : String(item[key] || '').trim();
 
   function renderInspectionDashboard() {
     const focusedId = dashboardBody.contains(document.activeElement) ? document.activeElement.dataset.inspectionId : null;
     const { key, direction } = dashboardSort;
     const rows = inspectionOptions.filter(item => item.workflow_status !== 'Closed' && item.status !== 'deleted');
     rows.sort((a, b) => {
-      const left = String(a[key] || '').trim(), right = String(b[key] || '').trim();
+      const left = dashboardValue(a, key), right = dashboardValue(b, key);
       if (!left && right) return 1;
       if (left && !right) return -1;
       // ISO date strings sort chronologically without local-time conversion.
@@ -1224,7 +1225,7 @@
     const fragment = document.createDocumentFragment();
     for (const item of rows) {
       const row = document.createElement('tr');
-      for (const field of ['workflow_status', 'inspector_name', 'name', 'start_date', 'due_date']) {
+      for (const field of ['name', 'inspector_name', 'workflow_status', 'reasons', 'start_date', 'due_date']) {
         const cell = document.createElement('td');
         if (field === 'name') {
           const link = document.createElement('a');
@@ -1239,7 +1240,7 @@
           });
           cell.append(link);
         } else {
-          const value = item[field];
+          const value = dashboardValue(item, field);
           cell.textContent = value && field.endsWith('_date') ? `${value.slice(5, 7)}/${value.slice(8, 10)}/${value.slice(0, 4)}` : value || '—';
         }
         row.append(cell);
@@ -1248,7 +1249,7 @@
     }
     if (!rows.length) {
       const row = document.createElement('tr'), cell = document.createElement('td');
-      cell.colSpan = 5;
+      cell.colSpan = 6;
       cell.textContent = 'No non-closed inspections.';
       row.append(cell); fragment.append(row);
     }

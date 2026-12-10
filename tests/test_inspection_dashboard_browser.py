@@ -1,5 +1,6 @@
 """Dashboard sorting, live filtering, mobile access, and inspection navigation."""
 import asyncio
+import json
 import os
 import socket
 import threading
@@ -35,7 +36,9 @@ def test_dashboard_sort_filter_refresh_and_open(tmp_path, monkeypatch):
             session.add(Inspection(id=ids[key], custom_name=name, store_number=key, address='Test address',
                 city='Norfolk', state='VA', inspector_name=assigned, start_date=date.fromisoformat(start),
                 completion_date=date(2027, 1, 10), due_date=date.fromisoformat(due) if due else None,
-                workflow_status=status, status=processing, created_at=datetime.now(timezone.utc)))
+                workflow_status=status, status=processing,
+                reasons_json=json.dumps({'a': ['Return with Paperwork', 'Missing Signals'], 'b': ['Parts/Repairs Needed']}.get(key, [])),
+                created_at=datetime.now(timezone.utc)))
     sock = socket.socket(); sock.bind(('127.0.0.1', 0))
     server = uvicorn.Server(uvicorn.Config(app, log_level='error'))
     thread = threading.Thread(target=server.run, kwargs={'sockets': [sock]}, daemon=True); thread.start()
@@ -57,6 +60,10 @@ def test_dashboard_sort_filter_refresh_and_open(tmp_path, monkeypatch):
                 await page.locator('#login-form button').click()
                 body = page.locator('#inspection-dashboard-body')
                 await playwright.expect(body.locator('a')).to_have_count(3)
+                await playwright.expect(page.locator('[data-inspection-sort]')).to_have_text([
+                    'Inspection Name', 'Assigned', 'Status', 'Reason', 'Start Date', 'Due Date'])
+                await playwright.expect(body.locator('tr').filter(has_text='Inspection 2').locator('td').nth(3)).to_have_text('Return with Paperwork; Missing Signals')
+                await playwright.expect(body.locator('tr').filter(has_text='Alpha').locator('td').nth(3)).to_have_text('—')
                 assert await body.locator('a').all_text_contents() == ['Inspection 10', 'Inspection 2', 'Alpha']
                 assert await page.locator('#inspection-picker option').count() == 4
                 open_box = await page.locator('#open-inspection').bounding_box()
@@ -64,7 +71,7 @@ def test_dashboard_sort_filter_refresh_and_open(tmp_path, monkeypatch):
                 assert dashboard_box['y'] > open_box['y'] + open_box['height']
                 orders = {
                     'workflow_status': ('bca', 'acb'), 'inspector_name': ('bac', 'abc'),
-                    'name': ('cab', 'bac'), 'start_date': ('cba', 'abc'), 'due_date': ('bac', 'abc'),
+                    'name': ('cab', 'bac'), 'reasons': ('bac', 'abc'), 'start_date': ('cba', 'abc'), 'due_date': ('bac', 'abc'),
                 }
                 for key, directions in orders.items():
                     button = page.locator(f'[data-inspection-sort="{key}"]')
@@ -72,7 +79,10 @@ def test_dashboard_sort_filter_refresh_and_open(tmp_path, monkeypatch):
                         await button.click()
                         await playwright.expect(button.locator('..')).to_have_attribute('aria-sort', direction)
                         assert await body.locator('a').evaluate_all('(links) => links.map(a => a.dataset.inspectionId)') == [ids[k] for k in order]
-                assert await body.locator('tr').first.locator('td').nth(4).inner_text() == '01/10/2027'
+                assert await body.locator('tr').first.locator('td').nth(5).inner_text() == '01/10/2027'
+                response = await page.request.patch(base+f'/api/inspections/{ids["a"]}/reasons', data={'reasons': ['Missing Signals'], 'expected_reasons': ['Return with Paperwork', 'Missing Signals']})
+                assert response.ok
+                await playwright.expect(body.locator('tr').filter(has_text='Inspection 2').locator('td').nth(3)).to_have_text('Missing Signals', timeout=12000)
                 response = await page.request.patch(base+f'/api/inspections/{ids["b"]}/status', data={'workflow_status': 'Closed', 'expected_status': 'Impeded'})
                 assert response.ok
                 await playwright.expect(body.locator('a')).to_have_count(2, timeout=12000)

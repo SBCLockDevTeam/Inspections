@@ -1,5 +1,9 @@
 # Decision Log
 
+## December 10, 2026 — Dashboard reasons and column order
+
+Reorder the dashboard to Inspection Name, Assigned, Status, Reason, Start Date, Due Date. Render every saved reason as plain text separated by semicolons; sort Reason by that displayed text, with empty selections last in either direction. Use the existing reasons collection data and shared refresh. No API, schema, or inspection data changes are required.
+
 ## December 10, 2026 — Multiple inspection reasons
 
 Add non-null `inspections.reasons_json` with an empty-array default through the existing additive SQLite/PostgreSQL migration. A dedicated authenticated endpoint validates the six Python-defined choices, rejects duplicates and stale edits, stores choices in canonical order, and audits before/after selections. The Reason checkbox dropdown saves each change and supports clearing all selections. Reasons are independent of progress status, processing, and export readiness; existing data and decision history remain intact.
