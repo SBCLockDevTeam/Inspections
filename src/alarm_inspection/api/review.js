@@ -2915,7 +2915,7 @@
             }
             renderVisibleAcceptedPoints();
           }
-          inspectionMessage.textContent = action === 'reject' ? 'Upload rejected. Existing times are unchanged.'
+          inspectionMessage.textContent = action === 'reject' ? 'Upload canceled. Existing times are unchanged.'
             : action === 'clear' ? 'Previous times cleared. Review the new matches, then click Accept Results.'
             : 'Existing accepted times retained. Review the added matches, then click Accept Results.';
         }
@@ -2959,8 +2959,10 @@
       eventHistoryForm.reset();
       setEventFileName();
       eventUploadCandidate = {...result, inspectionId: uploadInspectionId};
-      document.querySelector('#event-upload-summary').textContent =
-        `${result.filename}: ${result.matched_points} matching points. This Points List currently has ${result.accepted_times} accepted times and ${result.pending_times} pending times. No times have been changed.`;
+      document.querySelector('#event-upload-filename').textContent = result.filename;
+      document.querySelector('#event-upload-matched').textContent = result.matched_points;
+      document.querySelector('#event-upload-accepted').textContent = result.accepted_times;
+      document.querySelector('#event-upload-pending').textContent = result.pending_times;
       document.querySelector('#event-upload-message').textContent = '';
       eventUploadReview.showModal();
       inspectionMessage.textContent = 'Choose how to handle the uploaded events.';

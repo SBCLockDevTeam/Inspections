@@ -1062,6 +1062,17 @@ button.inspection-menu-option {
 .pdf-form-scope input[type=checkbox] { width: auto; }
 .pdf-field-status { display: block; font-size: .9em; }
 .pdf-export-dialog, .pdf-form-tools-dialog { width: min(1100px, 95vw); max-height: 95vh; overflow: auto; }
+#event-upload-review { width: min(640px, calc(100vw - 32px)); padding: 24px; }
+#event-upload-filename { margin: 0 0 16px; color: var(--muted); overflow-wrap: anywhere; }
+.event-upload-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 12px; }
+.event-upload-stats > div { padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-alt); text-align: center; }
+.event-upload-stats dt { color: var(--muted); font-size: 0.85rem; }
+.event-upload-stats dd { margin: 6px 0 0; font-size: 1.5rem; font-weight: 600; }
+.event-upload-note { margin: 0; color: var(--muted); font-size: 0.85rem; text-align: center; }
+.event-upload-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 20px; }
+.event-upload-actions button { width: auto; margin: 0; padding: 8px 12px; }
+#event-upload-message:empty { display: none; }
+@media (max-width: 480px) { #event-upload-review { padding: 16px; } .event-upload-stats { gap: 6px; } .event-upload-stats > div { padding: 10px 5px; } }
 .pdf-export-dialog iframe { width: 100%; height: 65vh; border: 1px solid #888; }
     #simple-targets {max-height:800px;overflow:auto;display:flex;flex-direction:column;gap:6px;}
     #simple-targets button {text-align:left;white-space:normal;}
@@ -1272,12 +1283,19 @@ button.inspection-menu-option {
 <div id="preview-modal" class="modal"><div class="modal-card"><button class="close" id="close-preview">Close</button><h2>Points List Review</h2><div class="form-field"><label for="preview-list-selector">Points List:</label><select id="preview-list-selector"></select></div><p id="preview-summary"></p><p>Edit descriptions and use each row's status button to toggle Accept or Review. Rows remain visible until you delete them.</p><div class="nav"><button type="button" class="delete-review-action">Delete all Review rows</button><button type="button" class="save-review-action">Save Decisions</button></div><table class="table"><thead><tr><th>Point</th><th data-help-field="points:description">Description</th><th data-help-field="points:status">Status</th></tr></thead><tbody id="preview-body"></tbody></table></div></div>
 <dialog id="event-upload-review" class="pdf-form-tools-dialog" aria-labelledby="event-upload-title">
 <h2 id="event-upload-title">Review Event Upload</h2>
-<p id="event-upload-summary"></p>
-<p>Keep existing accepted times and add matches, or clear accepted and pending times for this Points List and use this upload. New matches still require Accept Results.</p>
-<div class="download-form-row">
+<div id="event-upload-summary">
+<p id="event-upload-filename"></p>
+<dl class="event-upload-stats">
+<div><dt>Matching points</dt><dd id="event-upload-matched">0</dd></div>
+<div><dt>Accepted times</dt><dd id="event-upload-accepted">0</dd></div>
+<div><dt>Pending times</dt><dd id="event-upload-pending">0</dd></div>
+</dl>
+<p class="event-upload-note">No times have been changed.</p>
+</div>
+<div class="event-upload-actions">
 <button type="button" id="event-upload-keep">Keep times and add matches</button>
 <button type="button" id="event-upload-clear" class="secondary">Clear times and use upload</button>
-<button type="button" id="event-upload-reject" class="danger">Reject upload</button>
+<button type="button" id="event-upload-reject" class="secondary">Cancel</button>
 </div><p id="event-upload-message" role="status"></p>
 </dialog>
 <dialog id="delete-point-dialog" aria-labelledby="delete-point-title">
