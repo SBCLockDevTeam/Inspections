@@ -1,5 +1,9 @@
 # Decision Log
 
+## December 10, 2026 — User-selected inspection status
+
+Add a non-null `inspections.workflow_status` column with default Open for new and existing rows. Preserve the internal `status` column used for processing and soft deletion. All authenticated users can select Open, Closed, Ready, In Progress, or Return Visit Needed beside Rename Inspection. The dedicated status endpoint validates the Python-defined choices, rejects stale updates, and records before/after values with actor and time. Status saves immediately and participates in shared refresh. Closed is a progress label; existing editing, review, mapping, deletion, and export rules remain unchanged. Startup applies the additive migration on SQLite and PostgreSQL; no historical decisions or customer uploads are rewritten.
+
 ## 2026 10 28 P3 authoritative saved sources and deterministic readiness
 
 Resolve PDF mappings from saved active configuration and authorized inspection records in independent read-only transactions (PostgreSQL repeatable read; explicit SQLite read transaction). Keep No/NA/zero/missing distinct, reject incompatible/stale inputs, require explicit panel scope and accepted event mappings, and preserve source/decision provenance. Count sources without approved classifications/results remain unavailable; never infer good counts from accepted timestamps or descriptions. Draft catalogs are admin-only diagnostics. Optional JSON mapping fields preserve older published hashes by hashing persisted payloads, without rewriting history. No database migration, existing route/UI change or deployment is included. See [P3 report](PDF_INTEGRATION_P3_REPORT.md).

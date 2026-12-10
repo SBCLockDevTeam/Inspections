@@ -67,6 +67,10 @@
   const inspectionStoreNumber = document.querySelector('#inspection-store-number');
   const inspectionStoreType = document.querySelector('#inspection-store-type');
   const inspectionName = document.querySelector('#inspection-name');
+  const inspectionStatus = document.querySelector('#inspection-status');
+  const inspectionStatusMessage = document.querySelector('#inspection-status-message');
+  let savedInspectionStatus = 'Open';
+  let pendingStatusSave = null;
   const inspectionCity = document.querySelector('#inspection-city');
   const inspectionState = document.querySelector('#inspection-state');
   const inspectionAddress = document.querySelector('#inspection-address');
@@ -299,6 +303,11 @@
         }
         if (!response.ok || result.error) throw new Error('Connection interrupted. Retrying automatically.');
         inspectionName.textContent = result.name;
+        if (pendingStatusSave?.id !== inspectionId && document.activeElement !== inspectionStatus) {
+          savedInspectionStatus = result.workflow_status;
+          inspectionStatus.value = savedInspectionStatus;
+          fieldBaselines.set(inspectionStatus, savedInspectionStatus);
+        }
         for (const [key, control] of Object.entries(detailFields())) {
           const value = String(result[key] ?? '');
           if (control !== document.activeElement && (!fieldBaselines.has(control) || control.value === fieldBaselines.get(control))) {
@@ -1895,6 +1904,37 @@
     return `${item.category || 'Panel'} (${filename})`;
   }
 
+  inspectionStatus.addEventListener('change', async () => {
+    if (!currentInspectionId || inspectionStatus.disabled) return;
+    const target = {id: currentInspectionId, before: savedInspectionStatus, after: inspectionStatus.value};
+    pendingStatusSave = target;
+    inspectionStatus.disabled = true;
+    inspectionStatusMessage.textContent = 'Saving…';
+    try {
+      const response = await fetch(`/api/inspections/${target.id}/status`, {
+        method: 'PATCH', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({workflow_status: target.after, expected_status: target.before}),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Unable to save status. Please try again.');
+      if (currentInspectionId === target.id) {
+        viewVersion++;
+        savedInspectionStatus = result.workflow_status;
+        inspectionStatus.value = savedInspectionStatus;
+        fieldBaselines.set(inspectionStatus, savedInspectionStatus);
+        inspectionStatusMessage.textContent = 'Status saved.';
+      }
+    } catch (error) {
+      if (currentInspectionId === target.id) {
+        inspectionStatus.value = savedInspectionStatus;
+        inspectionStatusMessage.textContent = error.message || 'Unable to save status. Please try again.';
+      }
+    } finally {
+      if (pendingStatusSave === target) pendingStatusSave = null;
+      inspectionStatus.disabled = pendingStatusSave?.id === currentInspectionId;
+    }
+  });
+
   const renameDialog = document.querySelector('#rename-inspection-dialog');
   const renameInput = document.querySelector('#inspection-custom-name');
   const renameMessage = document.querySelector('#rename-inspection-message');
@@ -2126,6 +2166,10 @@
     currentInspectionId = inspection.id;
     loadNfpaForms();
     inspectionName.textContent = inspection.name;
+    savedInspectionStatus = inspection.workflow_status;
+    inspectionStatus.value = pendingStatusSave?.id === inspection.id ? pendingStatusSave.after : savedInspectionStatus;
+    inspectionStatus.disabled = pendingStatusSave?.id === inspection.id;
+    inspectionStatusMessage.textContent = inspectionStatus.disabled ? 'Saving…' : '';
     inspectionCity.value = inspection.city || '';
     inspectionState.value = inspection.state || '';
     currentPointListId = inspection.selected_point_list_id || null;

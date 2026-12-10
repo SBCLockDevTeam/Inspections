@@ -24,6 +24,7 @@ from alarm_inspection.api.routers.inspections_points_workflow import register_po
 from alarm_inspection.api.routers.inspections_templates import register_template_routes
 from alarm_inspection.api.panel_types import resolve_panel_type
 from alarm_inspection.domain.inspection_names import normalize_city, normalize_state, build_inspection_name
+from alarm_inspection.domain.inspection_status import InspectionStatus
 from alarm_inspection.storage import (
     Inspection,
     PointList,
@@ -32,6 +33,12 @@ from alarm_inspection.storage import (
     PointListPendingEventDate,
     SourceFile,
 )
+
+
+class InspectionStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    workflow_status: InspectionStatus
+    expected_status: InspectionStatus
 
 
 class InspectionRename(BaseModel):
@@ -114,7 +121,7 @@ def create_router(store) -> APIRouter:
                     created_at=created_at,
                 )
             )
-        return {"id": inspection_id, "name": build_inspection_name(payload.store_number, payload.city, payload.state, payload.start_date), "status": "pending_event_history"}
+        return {"id": inspection_id, "name": build_inspection_name(payload.store_number, payload.city, payload.state, payload.start_date), "status": "pending_event_history", "workflow_status": "Open"}
 
     @router.post("")
     async def create_inspection(
@@ -235,6 +242,7 @@ def create_router(store) -> APIRouter:
         return {
             "id": inspection_id,
             "status": "pending_event_history",
+            "workflow_status": "Open",
             "name": build_inspection_name(store_number, city, state, inferred_date),
             "files": files,
             "accepted_points": sum(1 for d in decisions_to_store if as_bool(d.get("accepted"), default=False)),
@@ -261,6 +269,7 @@ def create_router(store) -> APIRouter:
                     "completion_date": row.completion_date.isoformat(),
                     "due_date": row.due_date.isoformat() if row.due_date else None,
                     "status": row.status,
+                    "workflow_status": row.workflow_status,
                     "created_at": row.created_at.isoformat(),
                 }
                 for row in rows
@@ -339,6 +348,7 @@ def create_router(store) -> APIRouter:
                 "completion_date": inspection.completion_date.isoformat(),
                 "due_date": inspection.due_date.isoformat() if inspection.due_date else None,
                 "status": inspection.status,
+                "workflow_status": inspection.workflow_status,
                 "accepted_points": [
                     {
                         "id": point.id,
@@ -360,6 +370,25 @@ def create_router(store) -> APIRouter:
                 "selected_point_list_id": selected_point_list_id,
                 "event_history_files": [file.filename for file in event_history_files],
             }
+
+    @router.patch("/{inspection_id}/status")
+    def update_inspection_status(inspection_id: str, request: Request, payload: InspectionStatusUpdate) -> dict:
+        from alarm_inspection.api.audit import record_decision
+        with store.begin() as session:
+            inspection = session.query(Inspection).filter_by(id=inspection_id).with_for_update().first()
+            if inspection is None or inspection.status == "deleted":
+                raise HTTPException(status_code=404, detail="Inspection not found.")
+            updated = session.query(Inspection).filter(
+                Inspection.id == inspection_id,
+                Inspection.status != "deleted",
+                Inspection.workflow_status == payload.expected_status,
+            ).update({Inspection.workflow_status: payload.workflow_status}, synchronize_session=False)
+            if not updated:
+                raise HTTPException(status_code=409, detail="Status changed on another device. Refresh the inspection and try again.")
+            if payload.workflow_status != payload.expected_status:
+                record_decision(session, request, inspection_id, "", "inspection_status_changed",
+                                {"before": payload.expected_status, "after": payload.workflow_status})
+            return {"id": inspection_id, "workflow_status": payload.workflow_status}
 
     @router.patch("/{inspection_id}/name")
     def rename_inspection(inspection_id: str, request: Request, payload: InspectionRename) -> dict:
@@ -452,6 +481,7 @@ def create_router(store) -> APIRouter:
                 "completion_date": inspection.completion_date.isoformat(),
                 "due_date": inspection.due_date.isoformat() if inspection.due_date else None,
                 "status": inspection.status,
+                "workflow_status": inspection.workflow_status,
             }
 
     register_point_workflow_routes(router, store)
