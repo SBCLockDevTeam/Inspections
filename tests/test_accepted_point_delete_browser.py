@@ -27,8 +27,7 @@ def test_delete_cancel_confirm_and_preserve_edits(browser_app):
             page = await browser.new_page()
             try:
                 await login(page, base)
-                await page.select_option('#inspection-picker', inspection)
-                await page.click('#open-inspection')
+                await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await playwright.expect(page.locator('.delete-point-button')).to_have_count(0)
                 await page.click('#edit-table')
                 await playwright.expect(page.locator('.delete-point-button')).to_have_count(2)
@@ -53,8 +52,7 @@ def test_delete_cancel_confirm_and_preserve_edits(browser_app):
                 await page.click('#save-table')
                 await playwright.expect(page.locator('.delete-point-button')).to_have_count(0)
                 await page.reload()
-                await page.select_option('#inspection-picker', inspection)
-                await page.click('#open-inspection')
+                await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await playwright.expect(page.locator('#accepted-points-body tr')).to_have_count(1)
                 await playwright.expect(page.locator('#accepted-points-body')).to_contain_text('Unsaved description')
             finally:

@@ -450,6 +450,7 @@ button:active {
 }
 .home-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .home-heading h2 { margin: 0; }
+#inspection-search-help, #inspection-search-results { color: var(--muted); font-size: 0.9rem; margin: 8px 0; }
 #inspection-dashboard { margin-top: 24px; border-top: 1px solid var(--border); padding-top: 20px; }
 #inspection-dashboard-table { min-width: 720px; }
 #inspection-dashboard-table th button { width: auto; margin: 0; padding: 4px 0; background: transparent; border: 0; box-shadow: none; color: inherit; text-align: left; font-weight: 600; white-space: nowrap; }
@@ -1150,11 +1151,11 @@ button.inspection-menu-option {
 <button type="button" id="start-create" class="inspection-menu-option">Create New Inspection</button>
 <button type="button" id="refresh-inspections" class="inspection-menu-option">Refresh List</button>
 </div></details></div>
-<div class="form-field"><label for="inspection-picker">Existing inspections:</label>
-<div class="row"><select id="inspection-picker"></select><button type="button" id="open-inspection" class="ghost">Open Inspection</button></div></div>
+<div class="form-field"><label for="inspection-search">Search inspections:</label><input id="inspection-search" type="search" placeholder="Store number, city, or month / year" autocomplete="off" aria-describedby="inspection-search-help"><p id="inspection-search-help">Search by store number, city, or start date — for example: Norfolk, December, 2026, or 12/2026.</p></div>
 <div id="home-message"></div>
 <section id="inspection-dashboard" aria-labelledby="inspection-dashboard-heading">
 <h2 id="inspection-dashboard-heading">Inspection Dashboard</h2>
+<p id="inspection-search-results" role="status" aria-live="polite"></p>
 <div class="table-scroll" role="region" aria-label="Inspection dashboard table" tabindex="0">
 <table id="inspection-dashboard-table" class="table">
 <thead><tr>

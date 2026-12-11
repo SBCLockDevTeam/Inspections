@@ -59,8 +59,7 @@
   const backHomeFromCreate = document.querySelector('#back-home-from-create');
   const homeLinkFromInspection = document.querySelector('#home-link-from-inspection');
   const refreshInspectionsButton = document.querySelector('#refresh-inspections');
-  const inspectionPicker = document.querySelector('#inspection-picker');
-  const openInspectionButton = document.querySelector('#open-inspection');
+  const inspectionSearch = document.querySelector('#inspection-search');
   const deleteInspectionButton = document.querySelector('#delete-inspection');
   const homeMessage = document.querySelector('#home-message');
 
@@ -1238,10 +1237,31 @@
   const dashboardCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
   const dashboardValue = (item, key) => key === 'reasons' ? (item.reasons || []).join('; ') : String(item[key] || '').trim();
 
+  const searchText = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function matchesInspectionSearch(item, query) {
+    const [year, month] = String(item.start_date || '').split('-');
+    const monthYear = query.match(/^(\d{1,2})[\s/.-]+(\d{4})$/);
+    if (monthYear) return Number(monthYear[1]) === Number(month) && monthYear[2] === year;
+    const yearMonth = query.match(/^(\d{4})[\s/.-]+(\d{1,2})$/);
+    if (yearMonth) return yearMonth[1] === year && Number(yearMonth[2]) === Number(month);
+    const monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+    const fields = [item.store_number, item.city];
+    const monthName = monthNames[Number(month) - 1] || '';
+    const terms = searchText(query).split(/[\s/.,-]+/).filter(Boolean);
+    return terms.every(term => fields.some(field => searchText(field).includes(term))
+      || (/^\d{3,4}$/.test(term) && year.startsWith(term))
+      || (/^\d{1,2}$/.test(term) && Number(term) === Number(month))
+      || (/^[a-z]+$/.test(term) && monthName.startsWith(term)));
+  }
+  inspectionSearch.addEventListener('input', () => renderInspectionDashboard());
+
   function renderInspectionDashboard() {
     const focusedId = dashboardBody.contains(document.activeElement) ? document.activeElement.dataset.inspectionId : null;
     const { key, direction } = dashboardSort;
-    const rows = inspectionOptions.filter(item => item.workflow_status !== 'Closed' && item.status !== 'deleted');
+    const available = inspectionOptions.filter(item => item.workflow_status !== 'Closed' && item.status !== 'deleted');
+    const query = inspectionSearch.value.trim();
+    const rows = available.filter(item => matchesInspectionSearch(item, query));
+    document.querySelector('#inspection-search-results').textContent = `${rows.length} of ${available.length} non-closed inspections`;
     rows.sort((a, b) => {
       const left = dashboardValue(a, key), right = dashboardValue(b, key);
       if (!left && right) return 1;
@@ -1280,7 +1300,7 @@
     if (!rows.length) {
       const row = document.createElement('tr'), cell = document.createElement('td');
       cell.colSpan = 6;
-      cell.textContent = 'No non-closed inspections.';
+      cell.textContent = query ? 'No inspections match your search.' : 'No non-closed inspections.';
       row.append(cell); fragment.append(row);
     }
     dashboardBody.replaceChildren(fragment);
@@ -1298,19 +1318,9 @@
     const items = supplied || await response.json();
     if (!response.ok || !Array.isArray(items)) return;
     rememberResponse('/api/inspections', items);
-    const selected = inspectionPicker.value;
     inspectionOptions = items;
     renderInspectionDashboard();
-    if (supplied && document.activeElement === inspectionPicker) return;
-    inspectionPicker.replaceChildren();
-    if (!items.length) {
-      inspectionPicker.add(new Option('No inspections yet', ''));
-      return;
-    }
-    for (const item of items) {
-      inspectionPicker.add(new Option(formatInspectionLabel(item), item.id));
-    }
-    if (items.some((item) => item.id === selected)) inspectionPicker.value = selected;
+
   }
 
   function openDeleteInspectionModal(selectedId = null) {
@@ -1328,7 +1338,7 @@
       }
       deleteInspectionSelector.disabled = false;
       confirmDeleteInspectionButton.disabled = false;
-      deleteInspectionSelector.value = selectedId || inspectionPicker.value || inspectionOptions[0].id;
+      deleteInspectionSelector.value = selectedId || inspectionOptions[0].id;
     }
     deleteInspectionModal.classList.add('open');
   }
@@ -2699,11 +2709,6 @@
 
   refreshInspectionsButton?.addEventListener('click', async () => {
     await loadInspections();
-  });
-
-  openInspectionButton?.addEventListener('click', async () => {
-    homeMessage.textContent = '';
-    await openInspection(inspectionPicker.value);
   });
 
   inspectionMenuAddPointListOption?.addEventListener('click', async () => {

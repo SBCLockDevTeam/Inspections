@@ -1,5 +1,9 @@
 # Decision Log
 
+## December 11, 2026 — Live dashboard search
+
+Replace the existing-inspection dropdown and Open Inspection button with a live search over all non-closed, non-deleted inspections. Match store number, city, and inspection start month/year without requiring Enter. Support month names/abbreviations and numeric month/year in either order. Keep sorting, name-link navigation, and live refresh, preserving the entered query. No production deployment until user approval.
+
 ## December 10, 2026 — Inline pending-time approval
 
 Replace the second upload confirmation modal with centered Accept and Reject buttons above the Points table. Keep pending times visible in that table. Show the buttons only while pending times exist, including after reopening an inspection or receiving live updates; hide them after acceptance or rejection resolves all pending times. Ordinary Save still does not accept pending evidence.

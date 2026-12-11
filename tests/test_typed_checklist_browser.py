@@ -63,7 +63,7 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                 ids = {task['text']:task['id'] for task in tasks}
                 assert next(task for task in tasks if task['text']=='Condition')['options'] == ['Ready','Needs repair']
                 for page in (b,c):
-                    await page.click('#home-menu-button'); await page.click('#refresh-inspections'); await page.select_option('#inspection-picker',inspection_id); await page.click('#open-inspection')
+                    await page.click('#home-menu-button'); await page.click('#refresh-inspections'); await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection_id}"]').click()
                     await playwright.expect(page.locator('#inspection-screen')).to_be_visible()
                 assert await b.locator(f'#export-form-details-section #checklist-task-{ids["Panel serial"]}').count()==1
                 assert await b.locator(f'#checklist-section #checklist-task-{ids["Panel serial"]}').count()==0
@@ -148,7 +148,7 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                 await playwright.expect(b.locator(dropdown+' option:checked')).to_have_text('Ready (removed choice)',timeout=12000)
                 await b.click('#inspection-tab-compliance');await b.select_option(dropdown,'Not tested'); await b.locator('#inspection-name').click()
                 await playwright.expect(c.locator(dropdown)).to_have_value('Not tested',timeout=12000)
-                await c.reload(); await playwright.expect(c.locator('#home-screen')).to_be_visible(); await c.select_option('#inspection-picker',inspection_id); await c.click('#open-inspection')
+                await c.reload(); await playwright.expect(c.locator('#home-screen')).to_be_visible(); await c.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection_id}"]').click()
                 await playwright.expect(c.locator(text)).to_have_value('Private draft')
                 await playwright.expect(c.locator(dropdown)).to_have_value('Not tested')
                 await playwright.expect(c.locator(checkbox)).to_be_checked()
@@ -269,7 +269,7 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 await playwright.expect(page.locator('#new-inspector')).to_have_value('Office technician')
                 await playwright.expect(page.locator('label[for="new-inspector"]')).to_have_text('Lead Inspector:')
                 await page.click('#cancel-new-inspection')
-                await page.click('#home-menu-button'); await page.click('#refresh-inspections'); await page.select_option('#inspection-picker', inspection); await page.click('#open-inspection')
+                await page.click('#home-menu-button'); await page.click('#refresh-inspections'); await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await playwright.expect(page.locator('#inspection-inspector')).to_have_value('')
                 await playwright.expect(page.locator('#inspection-city')).to_have_value('Norfolk')
                 await playwright.expect(page.locator('label[for="inspection-inspector"]')).to_have_text('Lead Inspector:')
@@ -291,7 +291,7 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 await page.click('#inspection-tab-nfpa72')
                 await page.locator(f'#checklist-task-{ids["First check"]}-na').uncheck()
                 await playwright.expect(page.locator('#checklist-message')).to_contain_text('saved')
-                await page.reload(); await playwright.expect(page.locator('#home-screen')).to_be_visible(); await page.select_option('#inspection-picker', inspection); await page.click('#open-inspection')
+                await page.reload(); await playwright.expect(page.locator('#home-screen')).to_be_visible(); await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await playwright.expect(page.locator(f'#checklist-task-{ids["First check"]}-na')).not_to_be_checked()
                 assert errors == []
             finally: await browser.close()

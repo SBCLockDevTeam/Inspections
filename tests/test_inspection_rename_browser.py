@@ -18,8 +18,7 @@ def test_rename_cancel_save_reload_and_admin_visibility(category_browser_app):
             page = await browser.new_page()
             try:
                 await login(page, base)
-                await page.select_option('#inspection-picker', inspection)
-                await page.click('#open-inspection')
+                await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await playwright.expect(page.locator('#inspection-name')).to_have_text('0042-Norfolk-VA-10-2026')
                 original = await page.locator('#inspection-name').inner_text()
                 await page.click('#rename-inspection')
@@ -32,15 +31,13 @@ def test_rename_cancel_save_reload_and_admin_visibility(category_browser_app):
                 await playwright.expect(page.locator('#rename-inspection-dialog')).not_to_be_visible()
                 await playwright.expect(page.locator('#inspection-name')).to_have_text('Annual Fire Inspection')
                 await page.reload()
-                await playwright.expect(page.locator('#inspection-picker')).to_contain_text('Annual Fire Inspection')
-                await page.select_option('#inspection-picker', inspection)
-                await page.click('#open-inspection')
+                await playwright.expect(page.locator('#inspection-dashboard-body')).to_contain_text('Annual Fire Inspection')
+                await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await playwright.expect(page.locator('#inspection-name')).to_have_text('Annual Fire Inspection')
                 with store.begin() as session:
                     session.query(User).one().is_admin = False
                 await page.reload()
-                await page.select_option('#inspection-picker', inspection)
-                await page.click('#open-inspection')
+                await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await playwright.expect(page.locator('#rename-inspection')).not_to_be_visible()
                 await playwright.expect(page.locator('#inspection-name')).to_have_text('Annual Fire Inspection')
             finally:

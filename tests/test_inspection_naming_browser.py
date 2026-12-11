@@ -49,7 +49,7 @@ def test_latest_details_win_when_autosaves_are_delayed(tmp_path, monkeypatch):
                     await page.set_viewport_size({"width": width, "height": 900})
                     await playwright.expect(page.locator("#start-create")).to_be_hidden()
                     menu_box = await page.locator("#home-menu-button").bounding_box()
-                    open_box = await page.locator("#open-inspection").bounding_box()
+                    open_box = await page.locator("#inspection-search").bounding_box()
                     assert menu_box["y"] + menu_box["height"] <= open_box["y"]
                     await page.locator("#home-menu-button").focus()
                     await page.keyboard.press("Enter")
@@ -86,8 +86,7 @@ def test_latest_details_win_when_autosaves_are_delayed(tmp_path, monkeypatch):
                     await page.fill("#inspection-due-date", "2026-12-01")
                     await page.locator("#inspection-due-date").dispatch_event("change")
                 await page.reload()
-                await page.locator("#inspection-picker").select_option(inspection_id)
-                await page.click("#open-inspection")
+                await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection_id}"]').click()
                 await page.click("#inspection-tab-store-data")
                 await playwright.expect(page.locator("#inspection-due-date")).to_have_value("2026-12-01")
                 async with page.expect_response(lambda r: r.request.method == "PATCH" and r.url.endswith(inspection_id)):

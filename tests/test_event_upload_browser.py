@@ -34,8 +34,8 @@ def test_upload_review_reject_and_clear(browser_app):
                 await playwright.expect(page.locator('#event-upload-review')).to_be_visible()
             try:
                 await login(page,base)
-                await page.select_option('#inspection-picker',inspection)
-                await page.click('#open-inspection')
+                await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
+                await playwright.expect(page.locator('#inspection-screen')).to_be_visible()
                 await playwright.expect(page.locator('#event-results-actions')).not_to_be_visible()
                 await upload()
                 await playwright.expect(page.locator('#event-upload-summary')).to_contain_text('No times have been changed')

@@ -29,8 +29,7 @@ def test_initiating_download_feedback_and_retry(browser_app):
                 # Production uses HTTP, where the native file picker is unavailable.
                 await page.add_init_script('window.showSaveFilePicker = undefined')
                 await login(page, base)
-                await page.select_option('#inspection-picker', inspection)
-                await page.click('#open-inspection')
+                await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await page.click('#inspection-menu-button')
                 await page.click('#inspection-menu-option-export-pdf')
                 await page.select_option('#download-form-type', 'initiating')

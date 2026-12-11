@@ -52,7 +52,7 @@ def test_shared_changes_reach_other_sessions_without_reloading(tmp_path, monkeyp
                     await page.fill('#login-password', 'TestBootstrapPassword42!')
                     await page.locator('#login-form button').click()
                     await playwright.expect(page.locator('#home-screen')).to_be_visible()
-                    await page.select_option('#inspection-picker', inspection_id); await page.click('#open-inspection')
+                    await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection_id}"]').click()
                     await playwright.expect(page.locator('#inspection-screen')).to_be_visible()
                 cell_a = a.locator('.device-type-cell'); cell_b = b.locator('.device-type-cell')
                 async with a.expect_response(lambda r: '/highlight' in r.url and r.request.method == 'PATCH'):
@@ -117,8 +117,8 @@ def test_shared_changes_reach_other_sessions_without_reloading(tmp_path, monkeyp
                 await playwright.expect(b.locator('#home-message')).to_contain_text('deleted on another device')
                 created = await a.request.post(base + '/api/inspections/blank', data={'store_number': 'NEW-SYNC', 'address': 'Test', 'city': 'Norfolk', 'state': 'VA', 'start_date': '2026-10-01', 'completion_date': '2026-10-02'})
                 created_id = (await created.json())['id']
-                await playwright.expect(b.locator(f'#inspection-picker option[value="{created_id}"]')).to_have_count(1, timeout=12000)
-                await b.select_option('#inspection-picker', created_id); await b.click('#open-inspection')
+                await playwright.expect(b.locator(f'#inspection-dashboard-body a[data-inspection-id="{created_id}"]')).to_have_count(1, timeout=12000)
+                await b.locator(f'#inspection-dashboard-body a[data-inspection-id="{created_id}"]').click()
                 await playwright.expect(b.locator('#accepted-points-body')).to_contain_text('No accepted points')
                 from openpyxl import Workbook
                 workbook = Workbook(); workbook.active.append(['Point', 'Description']); workbook.active.append([2, 'New shared point'])

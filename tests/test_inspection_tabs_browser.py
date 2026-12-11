@@ -52,7 +52,7 @@ def test_inspection_tabs(tmp_path, monkeypatch):
                     await page.fill('#login-password', 'TestBootstrapPassword42!')
                     await page.locator('#login-form button').click()
                     await playwright.expect(page.locator('#home-screen')).to_be_visible()
-                    await page.select_option('#inspection-picker', inspection_id); await page.click('#open-inspection')
+                    await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection_id}"]').click()
                     await playwright.expect(page.locator('#inspection-screen')).to_be_visible()
                 await playwright.expect(a.locator('#inspection-tabs [role="tab"]')).to_have_text(['Points', 'Store Data', 'NFPA 72', 'Compliance'])
                 await playwright.expect(a.locator('.inspection-tab-panel:visible')).to_have_count(1)

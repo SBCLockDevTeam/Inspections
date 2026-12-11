@@ -33,8 +33,8 @@ def test_dashboard_sort_filter_refresh_and_open(tmp_path, monkeypatch):
     with open_store().begin() as session:
         session.query(User).one().force_password_reset = False
         for key, name, status, assigned, start, due, processing in data:
-            session.add(Inspection(id=ids[key], custom_name=name, store_number=key, address='Test address',
-                city='Norfolk', state='VA', inspector_name=assigned, start_date=date.fromisoformat(start),
+            session.add(Inspection(id=ids[key], custom_name=name, store_number={'a':'1234','b':'5678','c':'9012','d':'4321','e':'9999'}[key], address='Test address',
+                city='Richmond' if key == 'b' else 'Norfolk', state='VA', inspector_name=assigned, start_date=date.fromisoformat(start),
                 completion_date=date(2027, 1, 10), due_date=date.fromisoformat(due) if due else None,
                 workflow_status=status, status=processing,
                 reasons_json=json.dumps({'a': ['Return with Paperwork', 'Missing Signals'], 'b': ['Parts/Repairs Needed']}.get(key, [])),
@@ -65,10 +65,21 @@ def test_dashboard_sort_filter_refresh_and_open(tmp_path, monkeypatch):
                 await playwright.expect(body.locator('tr').filter(has_text='Inspection 2').locator('td').nth(3)).to_have_text('Return with Paperwork; Missing Signals')
                 await playwright.expect(body.locator('tr').filter(has_text='Alpha').locator('td').nth(3)).to_have_text('—')
                 assert await body.locator('a').all_text_contents() == ['Inspection 10', 'Inspection 2', 'Alpha']
-                assert await page.locator('#inspection-picker option').count() == 4
-                open_box = await page.locator('#open-inspection').bounding_box()
+                assert await page.locator('#inspection-picker, #open-inspection').count() == 0
+                open_box = await page.locator('#inspection-search').bounding_box()
                 dashboard_box = await page.locator('#inspection-dashboard').bounding_box()
                 assert dashboard_box['y'] > open_box['y'] + open_box['height']
+                search = page.locator('#inspection-search')
+                for query, expected in [('123', ['a']), ('NORF', ['a','c']), ('2026', ['b','a']),
+                        ('Dec', ['a','c']), ('December 2026', ['a']), ('12/2026', ['a']),
+                        ('2026-12', ['a']), ('1/2026', ['b']), ('January', ['b']),
+                        ('Richmond 2026', ['b']), ('4321', []), ('9999', []), ('no matches', [])]:
+                    await search.fill(query)
+                    await playwright.expect(body.locator('a')).to_have_count(len(expected))
+                    assert await body.locator('a').evaluate_all('(links) => links.map(a => a.dataset.inspectionId)') == [ids[k] for k in expected]
+                await playwright.expect(body).to_have_text('No inspections match your search.')
+                await search.fill('')
+                await playwright.expect(body.locator('a')).to_have_count(3)
                 orders = {
                     'workflow_status': ('bca', 'acb'), 'inspector_name': ('bac', 'abc'),
                     'name': ('cab', 'bac'), 'reasons': ('bac', 'abc'), 'start_date': ('cba', 'abc'), 'due_date': ('bac', 'abc'),
@@ -80,9 +91,13 @@ def test_dashboard_sort_filter_refresh_and_open(tmp_path, monkeypatch):
                         await playwright.expect(button.locator('..')).to_have_attribute('aria-sort', direction)
                         assert await body.locator('a').evaluate_all('(links) => links.map(a => a.dataset.inspectionId)') == [ids[k] for k in order]
                 assert await body.locator('tr').first.locator('td').nth(5).inner_text() == '01/10/2027'
+                await search.fill('2026')
+                await playwright.expect(body.locator('a')).to_have_count(2)
                 response = await page.request.patch(base+f'/api/inspections/{ids["a"]}/reasons', data={'reasons': ['Missing Signals'], 'expected_reasons': ['Return with Paperwork', 'Missing Signals']})
                 assert response.ok
                 await playwright.expect(body.locator('tr').filter(has_text='Inspection 2').locator('td').nth(3)).to_have_text('Missing Signals', timeout=12000)
+                await playwright.expect(search).to_have_value('2026')
+                await search.fill('')
                 response = await page.request.patch(base+f'/api/inspections/{ids["b"]}/status', data={'workflow_status': 'Closed', 'expected_status': 'Impeded'})
                 assert response.ok
                 await playwright.expect(body.locator('a')).to_have_count(2, timeout=12000)
@@ -94,7 +109,7 @@ def test_dashboard_sort_filter_refresh_and_open(tmp_path, monkeypatch):
                 await body.get_by_role('link', name='Zeta').click()
                 await playwright.expect(page.locator('#inspection-screen')).to_be_visible()
                 await playwright.expect(page.locator('#inspection-name')).to_have_text('Zeta')
-                await playwright.expect(page.locator('#inspection-store-number')).to_have_value('a')
+                await playwright.expect(page.locator('#inspection-store-number')).to_have_value('1234')
                 await page.select_option('#inspection-status', 'Closed')
                 await playwright.expect(page.locator('#inspection-status-message')).to_have_text('Status saved.')
                 await page.click('#home-link-from-inspection')

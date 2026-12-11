@@ -52,8 +52,7 @@ def test_change_type_cancel_save_and_reopen(category_browser_app):
             page = await browser.new_page()
             try:
                 await login(page, base)
-                await page.select_option('#inspection-picker', inspection)
-                await page.click('#open-inspection')
+                await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await page.click('#edit-table')
                 await page.locator('#accepted-points-body input').nth(0).fill('Unsaved description')
                 await page.click('#change-panel-type')
@@ -70,8 +69,7 @@ def test_change_type_cancel_save_and_reopen(category_browser_app):
                     await playwright.expect(page.locator('#inspection-point-list-selector')).to_contain_text(category)
                     await playwright.expect(page.locator('#accepted-points-body input').nth(0)).to_have_value('Unsaved description')
                 await page.reload()
-                await page.select_option('#inspection-picker', inspection)
-                await page.click('#open-inspection')
+                await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await playwright.expect(page.locator('#inspection-point-list-selector')).to_contain_text('Burglar')
             finally:
                 await browser.close()

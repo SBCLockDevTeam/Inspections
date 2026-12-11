@@ -32,8 +32,7 @@ def test_saved_time_indicator_mobile_print_and_live_edit(browser_app):
             page = await browser.new_page(viewport={'width': 390, 'height': 844})
             try:
                 await login(page, base)
-                await page.select_option('#inspection-picker', inspection)
-                await page.click('#open-inspection')
+                await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 cells = page.locator('#accepted-points-body .accepted-time-cell')
                 await playwright.expect(cells.nth(0)).to_have_text('✓')
                 await playwright.expect(cells.nth(0)).to_have_css('color', 'rgb(21, 128, 61)')

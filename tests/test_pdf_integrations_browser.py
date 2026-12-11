@@ -150,7 +150,7 @@ def test_technician_two_devices_private_edits_failure_recovery_and_readiness(bro
             try:
                 for page in (a,b):
                     page.on('pageerror',lambda e:errors.append(str(e)));await login(page,base)
-                    await page.select_option('#inspection-picker',inspection);await page.click('#open-inspection')
+                    await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                     await page.click('#inspection-menu-button');await page.click('#inspection-menu-option-export-pdf');await page.select_option('#download-form-type','compliance')
                     await playwright.expect(page.locator('[data-form="compliance"] [data-answer]')).to_have_count(3)
                 selector='#form-detail-compliance-remarks-inspection'
@@ -216,7 +216,7 @@ def test_technician_explicit_scope_navigation_and_definition_changes(browser_app
         async with playwright.async_playwright() as p:
             browser=await p.chromium.launch(headless=True,args=['--no-sandbox']);page=await browser.new_page()
             try:
-                await login(page,base);await page.select_option('#inspection-picker',inspection);await page.click('#open-inspection')
+                await login(page,base);await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await page.click('#inspection-menu-button');await page.click('#inspection-menu-option-export-pdf');await page.select_option('#download-form-type','compliance')
                 card=page.locator('[data-form="compliance"]')
                 await playwright.expect(card.locator('[data-answer]')).to_have_count(0)
@@ -230,7 +230,7 @@ def test_technician_explicit_scope_navigation_and_definition_changes(browser_app
                 await card.get_by_label('Override reason for Remarks').fill('Private reason, not submitted')
                 await page.click('#close-inspection-exports')
                 await page.click('#home-link-from-inspection')
-                await page.select_option('#inspection-picker',inspection);await page.click('#open-inspection')
+                await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await page.click('#inspection-menu-button');await page.click('#inspection-menu-option-export-pdf');await page.select_option('#download-form-type','compliance')
                 await playwright.expect(card.get_by_label('Override reason for Remarks')).to_have_value('Private reason, not submitted')
                 # Publish a different question under the same stable ID; earlier decisions survive.
@@ -264,7 +264,7 @@ def test_slow_integration_refresh_does_not_delay_existing_entry_sync(browser_app
                     await route.fulfill(status=503,content_type='application/json',body='{"error":"Integration temporarily unavailable"}')
                 finally:finished.set()
             try:
-                await login(page,base);await page.select_option('#inspection-picker',inspection);await page.click('#open-inspection')
+                await login(page,base);await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await playwright.expect(page.locator('[data-form="compliance"]')).to_have_count(1)
                 await page.route('**/form-integrations',delayed)
                 await asyncio.wait_for(started.wait(),timeout=8)
@@ -292,7 +292,7 @@ def test_technician_preview_stale_confirmation_final_download_and_history(browse
             browser=await p.chromium.launch(headless=True,args=['--no-sandbox']);page=await browser.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
             try:
                 await page.add_init_script("Object.defineProperty(window.crypto,'randomUUID',{value:undefined})")
-                await login(page,base);await page.select_option('#inspection-picker',inspection);await page.click('#open-inspection')
+                await login(page,base);await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await page.click('#inspection-menu-button');await page.click('#inspection-menu-option-export-pdf');await page.select_option('#download-form-type','compliance')
                 await page.fill('#form-detail-compliance-remarks-inspection','Saved negative result: No')
                 await page.locator('#inspection-export-dialog h2').click()
@@ -328,7 +328,7 @@ def test_missing_integration_asset_does_not_break_existing_inspection_entry(brow
             browser=await p.chromium.launch(headless=True,args=['--no-sandbox']);page=await browser.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
             try:
                 await page.route('**/integrations.js',lambda route:route.abort())
-                await login(page,base);await page.select_option('#inspection-picker',inspection);await page.click('#open-inspection')
+                await login(page,base);await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await playwright.expect(page.locator('#inspection-screen')).to_be_visible()
                 await page.click('#inspection-tab-store-data');await page.fill('#inspection-address','Saved without the optional PDF asset');await page.locator('#inspection-name').click()
                 await playwright.expect(page.locator('#inspection-message')).to_contain_text('saved',timeout=12000)
@@ -439,8 +439,7 @@ def test_simple_picker_save_then_export_without_manual_details(browser_app,tmp_p
                 await playwright.expect(page.locator('#integration-cards section')).to_have_count(2)
                 await page.locator('#integration-debug-mode > summary').click()
                 await page.click('#back-home-from-admin')
-                await page.select_option('#inspection-picker',inspection)
-                await page.click('#open-inspection')
+                await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await playwright.expect(page.locator('#inspection-screen')).to_be_visible()
                 await page.click('#inspection-menu-button');await page.click('#inspection-menu-option-export-pdf');await page.select_option('#download-form-type','compliance')
                 card=page.locator('[data-form="compliance"]')
@@ -588,7 +587,7 @@ def test_download_menu_offers_all_three_forms(browser_app):
             browser=await p.chromium.launch(headless=True,args=['--no-sandbox'])
             page=await browser.new_page()
             try:
-                await login(page,base);await page.select_option('#inspection-picker',inspection);await page.click('#open-inspection')
+                await login(page,base);await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await page.click('#inspection-menu-button');await page.click('#inspection-menu-option-export-pdf')
                 await playwright.expect(page.locator('#inspection-export-dialog')).to_be_visible()
                 assert await page.locator('#download-form-type option').all_text_contents()==['Initiating Devices','NFPA 72','Compliance']

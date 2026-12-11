@@ -279,7 +279,7 @@ def test_table_save_and_clear_confirmation_in_browser(app_data):
                 page.fill('#login-email', ADMIN); page.fill('#login-password', PASSWORD)
                 page.locator('#login-form button').click()
                 playwright.expect(page.locator('#home-screen')).to_be_visible()
-                page.select_option('#inspection-picker', inspection_id); page.click('#open-inspection')
+                page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection_id}"]').click()
                 playwright.expect(page.locator('.device-type-cell')).to_have_count(2)
                 with page.expect_response(lambda r: '/highlight' in r.url):
                     page.locator('.device-type-cell').first.dblclick()
