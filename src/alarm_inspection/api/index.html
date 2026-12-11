@@ -1009,11 +1009,15 @@ button.inspection-menu-option {
 .inspection-data-grid .inspection-task-description { margin: 0; font-size: .82rem; font-weight: 600; color: var(--muted); }
 .inspection-data-grid .task-checkbox-choices { flex-wrap: wrap; gap: 6px 10px; min-width: 0; }
 .inspection-data-grid .task-checkbox-choices label { font-size: .82rem; color: var(--text); }
-/* Give Compliance descriptions six more character widths, leaving narrower controls. */
-#compliance-fields .inspection-task-row,
-#compliance-fields .form-field {
-  grid-template-columns: minmax(0, calc(6.5rem + 6ch)) minmax(0, 1fr);
-}
+#compliance-fields { grid-template-columns: minmax(0, 1fr); gap: 0; text-align: left; }
+#compliance-fields > .compact-field { padding: 16px 0; border-bottom: 1px solid var(--border); }
+#compliance-fields > .compact-field:first-child { padding-top: 0; }
+#compliance-fields > .compact-field:last-child { border-bottom: 0; }
+#compliance-fields .inspection-task-row { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+#compliance-fields .inspection-task-description { color: var(--text); font-size: 1rem; }
+#compliance-fields .task-checkbox-choices { justify-content: flex-start; gap: 8px; }
+#compliance-fields .task-checkbox-choices label { min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; cursor: pointer; }
+#compliance-fields input:not([type="checkbox"]):not([type="hidden"]), #compliance-fields select { width: 100%; max-width: 28rem; min-height: 44px; font-size: 1rem; }
 @media (max-width: 1000px) { .inspection-data-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .inspection-data-grid { grid-template-columns: minmax(0, 1fr); } }
 .table td.device-type-cell { background-color: #fff; cursor: pointer; }

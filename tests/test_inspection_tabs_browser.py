@@ -23,13 +23,15 @@ def test_inspection_tabs(tmp_path, monkeypatch):
     from alarm_inspection.api.app import create_app
     from alarm_inspection.storage import open_store, User, Inspection, PointList, PointListDecision, InspectionTask
     app = create_app()
-    inspection_id, list_id, point_id, task_id = (str(uuid4()) for _ in range(4))
+    inspection_id, list_id, point_id, task_id, text_id, select_id = (str(uuid4()) for _ in range(6))
     with open_store().begin() as session:
         session.query(User).one().force_password_reset = False
         session.add(Inspection(id=inspection_id, store_number='SYNC', address='Original', city='Norfolk', state='VA', inspector_name='Original inspector', start_date=datetime(2026, 10, 1).date(), completion_date=datetime(2026, 10, 2).date(), created_at=datetime.now(timezone.utc)))
         session.add(PointList(id=list_id, inspection_id=inspection_id, category='Fire', filename='test.xlsx', path='/tmp/test.xlsx', accepted_at=datetime.now(timezone.utc)))
         session.add(PointListDecision(id=point_id, inspection_id=inspection_id, point_list_id=list_id, address=1, text='Smoke', location='Lobby', accepted=True, deleted=False))
         session.add(InspectionTask(id=task_id, text='Notify station', text_key='notify station', section='compliance', position=1, active=True, created_at=datetime.now(timezone.utc)))
+        session.add(InspectionTask(id=text_id, text='Battery voltage', text_key='battery voltage', section='compliance', input_type='textbox', position=2, active=True, created_at=datetime.now(timezone.utc)))
+        session.add(InspectionTask(id=select_id, text='Door count', text_key='door count', section='compliance', input_type='dropdown', options_json='["1","2"]', position=3, active=True, created_at=datetime.now(timezone.utc)))
     sock = socket.socket(); sock.bind(('127.0.0.1', 0))
     server = uvicorn.Server(uvicorn.Config(app, log_level='error'))
     thread = threading.Thread(target=server.run, kwargs={'sockets': [sock]}, daemon=True); thread.start()
@@ -71,6 +73,22 @@ def test_inspection_tabs(tmp_path, monkeypatch):
                 checkbox = a.locator(f'#checklist-task-{task_id}-yes')
                 await checkbox.check()
                 await playwright.expect(a.locator('#checklist-message')).to_contain_text('saved')
+                await a.select_option(f'#checklist-task-{select_id}', '2')
+                await playwright.expect(a.locator('#checklist-message')).to_contain_text('saved')
+                await a.fill(f'#checklist-task-{text_id}', '12.6')
+                await a.locator(f'#checklist-task-{text_id}').press('Tab')
+                await playwright.expect(a.locator('#checklist-message')).to_contain_text('saved')
+                result = await a.request.get(base+f'/api/inspections/{inspection_id}/checklist')
+                values = {task['id']: task['value'] for task in (await result.json())['tasks']}
+                assert values[task_id] == 'Yes' and values[text_id] == '12.6' and values[select_id] == '2'
+                for width in (1280, 390):
+                    await a.set_viewport_size({'width': width, 'height': 844})
+                    boxes = await a.locator('#compliance-fields > .compact-field').evaluate_all('(els) => els.map(el => { const r = el.getBoundingClientRect(); return {x:r.x,y:r.y,bottom:r.bottom}; })')
+                    assert len({round(r['x']) for r in boxes}) == 1
+                    assert all(boxes[i]['bottom'] <= boxes[i+1]['y'] for i in range(len(boxes)-1))
+                    assert await checkbox.locator('..').evaluate('el => el.getBoundingClientRect().height >= 44')
+                    assert await a.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
+                await a.set_viewport_size({'width':1280,'height':844})
                 await a.click('#inspection-tab-points')
                 await playwright.expect(point).to_have_value('Private point edit')
                 await a.click('#inspection-tab-store-data')

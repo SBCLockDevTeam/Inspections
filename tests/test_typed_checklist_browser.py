@@ -277,8 +277,13 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 for selector, tab in (('#store-data-fields','store-data'),('#nfpa72-fields','nfpa72'),('#compliance-fields','compliance')):
                     await page.click('#inspection-tab-'+tab)
                     geometry=await page.locator(selector+' > .compact-field').evaluate_all('(fields)=>fields.slice(0,3).map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width}})')
-                    assert len(geometry)==3 and len({round(r['x']) for r in geometry})==3
-                    assert max(r['y'] for r in geometry)-min(r['y'] for r in geometry)<2
+                    assert len(geometry)==3
+                    if tab == 'compliance':
+                        assert len({round(r['x']) for r in geometry})==1
+                        assert geometry[0]['y'] < geometry[1]['y'] < geometry[2]['y']
+                    else:
+                        assert len({round(r['x']) for r in geometry})==3
+                        assert max(r['y'] for r in geometry)-min(r['y'] for r in geometry)<2
                     assert await page.locator(selector).evaluate('el=>getComputedStyle(el).backgroundColor')=='rgb(248, 251, 255)'
                 await page.screenshot(path=str(tmp_path/'inspection-three-columns.png'),full_page=True)
 
