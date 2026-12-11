@@ -1258,10 +1258,10 @@
   function renderInspectionDashboard() {
     const focusedId = dashboardBody.contains(document.activeElement) ? document.activeElement.dataset.inspectionId : null;
     const { key, direction } = dashboardSort;
-    const available = inspectionOptions.filter(item => item.workflow_status !== 'Closed' && item.status !== 'deleted');
     const query = inspectionSearch.value.trim();
+    const available = inspectionOptions.filter(item => item.status !== 'deleted' && (query || item.workflow_status !== 'Closed'));
     const rows = available.filter(item => matchesInspectionSearch(item, query));
-    document.querySelector('#inspection-search-results').textContent = `${rows.length} of ${available.length} non-closed inspections`;
+    document.querySelector('#inspection-search-results').textContent = `${rows.length} of ${available.length} ${query ? 'inspections (including closed)' : 'non-closed inspections'}`;
     rows.sort((a, b) => {
       const left = dashboardValue(a, key), right = dashboardValue(b, key);
       if (!left && right) return 1;

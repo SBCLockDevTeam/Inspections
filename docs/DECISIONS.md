@@ -2,7 +2,7 @@
 
 ## December 11, 2026 — Live dashboard search
 
-Replace the existing-inspection dropdown and Open Inspection button with a live search over all non-closed, non-deleted inspections. Match store number, city, and inspection start month/year without requiring Enter. Support month names/abbreviations and numeric month/year in either order. Keep sorting, name-link navigation, and live refresh, preserving the entered query. No production deployment until user approval.
+Replace the existing-inspection dropdown and Open Inspection button with a live search. An empty search shows non-closed inspections; an entered query searches all inspections including Closed. Deleted records are always excluded. Match store number, city, and inspection start month/year without requiring Enter. Support month names/abbreviations and numeric month/year in either order. Keep sorting, name-link navigation, and live refresh, preserving the entered query. No production deployment until user approval.
 
 ## December 10, 2026 — Inline pending-time approval
 

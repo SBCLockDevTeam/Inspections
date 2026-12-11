@@ -70,16 +70,22 @@ def test_dashboard_sort_filter_refresh_and_open(tmp_path, monkeypatch):
                 dashboard_box = await page.locator('#inspection-dashboard').bounding_box()
                 assert dashboard_box['y'] > open_box['y'] + open_box['height']
                 search = page.locator('#inspection-search')
-                for query, expected in [('123', ['a']), ('NORF', ['a','c']), ('2026', ['b','a']),
+                for query, expected in [('123', ['a']), ('NORF', ['a','c','d']), ('2026', ['b','a','d']),
                         ('Dec', ['a','c']), ('December 2026', ['a']), ('12/2026', ['a']),
-                        ('2026-12', ['a']), ('1/2026', ['b']), ('January', ['b']),
-                        ('Richmond 2026', ['b']), ('4321', []), ('9999', []), ('no matches', [])]:
+                        ('2026-12', ['a']), ('1/2026', ['b','d']), ('January', ['b','d']),
+                        ('Richmond 2026', ['b']), ('4321', ['d']), ('9999', []), ('no matches', [])]:
                     await search.fill(query)
                     await playwright.expect(body.locator('a')).to_have_count(len(expected))
                     assert await body.locator('a').evaluate_all('(links) => links.map(a => a.dataset.inspectionId)') == [ids[k] for k in expected]
                 await playwright.expect(body).to_have_text('No inspections match your search.')
-                await search.fill('')
+                await search.fill('4321')
+                await body.get_by_role('link', name='Closed inspection').click()
+                await playwright.expect(page.locator('#inspection-status')).to_have_value('Closed')
+                await page.click('#home-link-from-inspection')
+                await playwright.expect(search).to_have_value('4321')
+                await search.fill('   ')
                 await playwright.expect(body.locator('a')).to_have_count(3)
+                await search.fill('')
                 orders = {
                     'workflow_status': ('bca', 'acb'), 'inspector_name': ('bac', 'abc'),
                     'name': ('cab', 'bac'), 'reasons': ('bac', 'abc'), 'start_date': ('cba', 'abc'), 'due_date': ('bac', 'abc'),
@@ -92,7 +98,7 @@ def test_dashboard_sort_filter_refresh_and_open(tmp_path, monkeypatch):
                         assert await body.locator('a').evaluate_all('(links) => links.map(a => a.dataset.inspectionId)') == [ids[k] for k in order]
                 assert await body.locator('tr').first.locator('td').nth(5).inner_text() == '01/10/2027'
                 await search.fill('2026')
-                await playwright.expect(body.locator('a')).to_have_count(2)
+                await playwright.expect(body.locator('a')).to_have_count(3)
                 response = await page.request.patch(base+f'/api/inspections/{ids["a"]}/reasons', data={'reasons': ['Missing Signals'], 'expected_reasons': ['Return with Paperwork', 'Missing Signals']})
                 assert response.ok
                 await playwright.expect(body.locator('tr').filter(has_text='Inspection 2').locator('td').nth(3)).to_have_text('Missing Signals', timeout=12000)
