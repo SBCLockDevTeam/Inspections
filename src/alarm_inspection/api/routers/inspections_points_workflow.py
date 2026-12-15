@@ -16,6 +16,7 @@ from alarm_inspection.api.routers.inspection_panels import active_lists
 from alarm_inspection.api.panel_types import resolve_panel_type
 from alarm_inspection.storage import (
     Inspection,
+    NfpaForm,
     PointList,
     PointListDecision,
     PointListEventDate,
@@ -58,6 +59,11 @@ def register_point_workflow_routes(router, store) -> None:
                 record_decision(session, request, inspection_id, point_list_id, "panel_category_changed",
                                 {"before": panel.category, "after": category})
                 panel.category = category
+                for configured in json.loads(inspection.panels_json or '[]'):
+                    if configured.get('point_list_id') == point_list_id and configured.get('nfpa_form_id'):
+                        form = session.get(NfpaForm, configured['nfpa_form_id'])
+                        if form is not None and form.inspection_id == inspection_id:
+                            form.category = category
         return {"point_list_id": point_list_id, "category": category, "status": "saved"}
 
     @router.delete("/{inspection_id}/point-lists/{point_list_id}/points/{point_id}")

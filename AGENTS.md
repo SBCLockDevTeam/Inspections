@@ -21,6 +21,12 @@ If a project tool shows only sources/, treats it as an empty mirror, or says the
 - Never silently delete or replace accepted mappings.
 - Do not add an AI API dependency without an explicit scope decision. The first release works without an AI key.
 
+## User-interface rules
+
+- Full-width or screen-spanning buttons are forbidden throughout the application, including mobile layouts, dialogs, administration, and dynamically generated controls. Action buttons must size to their content and must not stretch in flex or grid layouts.
+- Panel data entry must use the same compact inline Label: Data layout and responsive grid as Store Data.
+- Maintain panel Type only through the Panel tab dropdown; changing its selection saves immediately. Do not add a separate Change Type button to Points.
+
 ## Required review workflow
 
 Points Lists are one per security panel and each has a category: Fire, Burglar, Combo, or Gas Station.

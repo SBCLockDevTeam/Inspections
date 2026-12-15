@@ -40,6 +40,7 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                     await playwright.expect(page.locator('#home-screen')).to_be_visible()
                 response = await a.request.post(base+'/api/inspections/blank', data={'store_number':'TYPED','address':'Test','city':'Norfolk','state':'VA','start_date':'2026-10-01','completion_date':'2026-10-02'})
                 inspection_id = (await response.json())['id']
+                await a.request.put(base+f'/api/inspections/{inspection_id}/nfpa-forms/original', data={'name':'Existing NFPA 72','category':'Fire'})
                 await a.locator('#avatar-button').click(button='right'); await a.click('#avatar-menu-option-admin'); await a.click('#admin-tab-compliance')
                 await playwright.expect(a.locator('#admin-tab-compliance')).to_have_text('Compliance')
                 for label, kind in [('Restore system','checkbox'),('Panel serial','textbox'),('Condition','dropdown'),('Store contact','textbox')]:
@@ -185,6 +186,7 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 await page.goto(base); await page.fill('#login-email', 'john.porter@securitybuildingcontrols.com'); await page.fill('#login-password', 'TestBootstrapPassword42!')
                 await page.locator('#login-form button').click(); await playwright.expect(page.locator('#home-screen')).to_be_visible()
                 inspection = (await (await page.request.post(base+'/api/inspections/blank', data={'store_number':'DEFAULTS','address':'Test','city':'Norfolk','state':'VA','start_date':'2026-10-01','completion_date':'2026-10-02'})).json())['id']
+                await page.request.put(base+f'/api/inspections/{inspection}/nfpa-forms/original', data={'name':'Existing NFPA 72','category':'Fire'})
                 await page.locator('#avatar-button').click(button='right'); await page.click('#avatar-menu-option-admin'); await page.click('#admin-tab-compliance')
                 assert await page.locator('.admin-data-section > summary > span').all_text_contents() == ['Store Data','NFPA 72','Compliance']
                 await page.click('#admin-tab-store-data')

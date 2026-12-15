@@ -3,7 +3,8 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
-from alarm_inspection.storage import Inspection, NfpaForm, PanelType
+from alarm_inspection.storage import Inspection, NfpaForm, PanelType, InspectionChecklistDecision, InspectionTask, InspectionPdfDraft, InspectionPdfTemplateDraft
+import json
 from alarm_inspection.api.audit import record_decision
 
 
@@ -44,6 +45,9 @@ def create_router(store):
                 row = validate_form(session, inspection_id, '' if form_id == 'original' else form_id)
             except ValueError as exc:
                 raise HTTPException(404, str(exc)) from exc
+            linked = json.loads(session.get(Inspection, inspection_id).panels_json or '[]')
+            if any(p.get('nfpa_form_id') == form_id for p in linked):
+                raise HTTPException(409, 'Maintain this NFPA 72 form through its panel settings.')
             kind = category(session, payload.category)
             previous = {'name': row.name, 'category': row.category} if row else {'name': 'NFPA 72 1 (original)', 'category': ''}
             if row is None:
@@ -60,8 +64,20 @@ def create_router(store):
             check(session, inspection_id)
             rows = session.query(NfpaForm).filter_by(inspection_id=inspection_id).order_by(NfpaForm.created_at, NfpaForm.id).all()
             original = next((r for r in rows if r.is_original), None)
-            return {'forms': [{'id': '', 'name': original.name if original else 'NFPA 72 1 (original)', 'category': original.category if original else ''}] + [
-                {'id': row.id, 'name': row.name, 'category': row.category} for row in rows if not row.is_original]}
+            inspection = session.get(Inspection, inspection_id)
+            linked = {p['nfpa_form_id']: (i + 1, p.get('nfpa72', False)) for i, p in enumerate(json.loads(inspection.panels_json or '[]')) if p.get('nfpa_form_id')}
+            legacy = bool(original or session.query(InspectionChecklistDecision).join(InspectionTask, InspectionTask.id == InspectionChecklistDecision.task_id).filter(
+                InspectionChecklistDecision.inspection_id == inspection_id, InspectionChecklistDecision.nfpa_form_id == '', InspectionTask.section == 'nfpa72').first()
+                or session.get(InspectionPdfDraft, inspection_id)
+                or session.get(InspectionPdfTemplateDraft, (inspection_id, 'nfpa72')))
+            if session.info.get('pdf_integrations_available'):
+                from alarm_inspection.integrations.pdf_models import InspectionFormDecision, PdfIntegrationVersion
+                from alarm_inspection.storage import NfpaFormDecisionLink
+                legacy = legacy or bool(session.query(InspectionFormDecision).join(PdfIntegrationVersion, PdfIntegrationVersion.id == InspectionFormDecision.version_id).outerjoin(
+                    NfpaFormDecisionLink, NfpaFormDecisionLink.decision_id == InspectionFormDecision.id).filter(
+                    InspectionFormDecision.inspection_id == inspection_id, PdfIntegrationVersion.integration_key == 'nfpa72', NfpaFormDecisionLink.decision_id.is_(None)).first())
+            return {'forms': [{'visible': bool(legacy), 'panel_number': None, 'id': '', 'name': original.name if original else 'NFPA 72 1 (original)', 'category': original.category if original else ''}] + [
+                {'id': row.id, 'name': row.name, 'category': row.category, 'visible': linked.get(row.id, (None, True))[1], 'panel_number': linked.get(row.id, (None, True))[0]} for row in rows if not row.is_original]}
 
 
     @router.post('', status_code=201)

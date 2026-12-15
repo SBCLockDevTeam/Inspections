@@ -38,7 +38,7 @@ def category_browser_app(panel_app):
         sock.close()
 
 
-def test_change_type_cancel_save_and_reopen(category_browser_app):
+def test_panel_type_autosaves_without_losing_private_points_edits(category_browser_app):
     base, inspection, store = category_browser_app
     panel = str(uuid4())
     with store.begin() as session:
@@ -55,18 +55,13 @@ def test_change_type_cancel_save_and_reopen(category_browser_app):
                 await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await page.click('#edit-table')
                 await page.locator('#accepted-points-body input').nth(0).fill('Unsaved description')
-                await page.click('#change-panel-type')
-                await playwright.expect(page.locator('#saved-panel-category')).to_have_value('Combo')
-                await page.select_option('#saved-panel-category', 'Fire')
-                await page.click('#cancel-panel-type')
-                await playwright.expect(page.locator('#inspection-point-list-selector')).to_contain_text('Combo')
+                assert await page.locator('#change-panel-type').count() == 0
+                await page.click('#inspection-tab-panel')
+                await playwright.expect(page.locator('#panel-1-category')).to_have_value('Combo')
                 for category in ('Fire', 'Burglar'):
-                    await page.click('#change-panel-type')
-                    await playwright.expect(page.locator('#save-panel-type')).to_be_enabled()
-                    await page.select_option('#saved-panel-category', category)
-                    await page.click('#save-panel-type')
-                    await playwright.expect(page.locator('#change-panel-type-dialog')).not_to_be_visible()
-                    await playwright.expect(page.locator('#inspection-point-list-selector')).to_contain_text(category)
+                    await page.select_option('#panel-1-category', category)
+                    await playwright.expect(page.locator('#panel-message')).to_have_text('Panels saved.')
+                    await playwright.expect(page.locator('#inspection-point-list-selector')).to_contain_text(category, timeout=12000)
                     await playwright.expect(page.locator('#accepted-points-body input').nth(0)).to_have_value('Unsaved description')
                 await page.reload()
                 await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()

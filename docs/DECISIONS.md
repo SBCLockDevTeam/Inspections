@@ -1,5 +1,10 @@
 # Decision Log
 
+## December 15, 2026 — Compact buttons and panel-scoped NFPA 72
+
+Prohibit full-width action buttons application-wide and record the lasting rule in AGENTS.md. Use the Store Data grid for Panel fields; remove Points Change Type. Save Type selections directly through panel settings. Add an autosaved Add NFPA 72 checkbox per panel. Store a stable form link in the panel configuration; unchecking hides the section but retains answers. Render an accordion under NFPA 72 with independent form identities and preserve legacy forms. Continue local Docker review before production deployment.
+
+
 ## December 15, 2026 — Panel equipment and matching Administration tabs
 
 Add Panel between Points and Store Data. Keep 1–4 numbered slots with Type, Manufacturer, Model, Firmware, and one reviewed Points List per slot. Type choices use the existing shared Panel Types. Autosave equipment changes; reject stale panel snapshots and duplicate uploads. Project legacy lists without changing their identifiers or evidence. Block reductions that would remove saved details or a list; preserve legacy NFPA equipment task answers rather than guessing their panel. Administration begins with matching Points, Panel, Store Data, NFPA 72 and Compliance tabs; retain shared Users, PDF Templates and Help Administration tools. Verify in local Docker before production approval.

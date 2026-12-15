@@ -5,7 +5,7 @@ PANEL_FIELDS = ('category', 'manufacturer', 'model', 'firmware')
 
 
 def empty_panel():
-    return {**dict.fromkeys(PANEL_FIELDS, ''), 'point_list_id': None}
+    return {**dict.fromkeys(PANEL_FIELDS, ''), 'point_list_id': None, 'nfpa72': False, 'nfpa_form_id': None}
 
 
 def inspection_panels(inspection, point_lists):
@@ -14,6 +14,8 @@ def inspection_panels(inspection, point_lists):
     lists = {item.id: item for item in point_lists}
     linked = set()
     for panel in panels:
+        panel.setdefault('nfpa72', False)
+        panel.setdefault('nfpa_form_id', None)
         ident = panel.get('point_list_id')
         if ident in lists:
             panel['category'] = lists[ident].category

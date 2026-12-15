@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
+from uuid import uuid4
 from fastapi import HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr, StrictBool
 from alarm_inspection.api.audit import record_decision
 from alarm_inspection.api.panel_types import resolve_panel_type
 from alarm_inspection.domain.panels import inspection_panels, PANEL_FIELDS
-from alarm_inspection.storage import Inspection, PointList
+from alarm_inspection.storage import Inspection, PointList, NfpaForm
 
 
 class PanelData(BaseModel):
@@ -16,6 +18,8 @@ class PanelData(BaseModel):
     model: StrictStr = Field(default='', max_length=120)
     firmware: StrictStr = Field(default='', max_length=120)
     point_list_id: str | None = None
+    nfpa72: StrictBool = False
+    nfpa_form_id: str | None = None
 
 
 class PanelUpdate(BaseModel):
@@ -41,10 +45,13 @@ def register_panel_routes(router, store):
                 raise HTTPException(409, 'Panel data changed on another device. Reload panels before saving again.')
             after = [panel.model_dump() for panel in payload.panels]
             for panel in before[len(after):]:
-                if panel['point_list_id'] or any(panel[key] for key in PANEL_FIELDS):
-                    raise HTTPException(409, 'A panel with saved details or an uploaded Points List cannot be removed. Clear its details and explicitly delete its Points List first.')
+                if panel['point_list_id'] or panel['nfpa_form_id'] or any(panel[key] for key in PANEL_FIELDS):
+                    raise HTTPException(409, 'A panel with saved details, an uploaded Points List, or a retained NFPA 72 form cannot be removed. NFPA 72 answers are preserved when unchecked.')
             by_id = {item.id: item for item in lists}
             for index, panel in enumerate(after):
+                expected_form = before[index]['nfpa_form_id'] if index < len(before) else None
+                if panel['nfpa_form_id'] != expected_form:
+                    raise HTTPException(422, 'NFPA 72 forms cannot be moved or replaced through panel settings.')
                 expected_id = before[index]['point_list_id'] if index < len(before) else None
                 if panel['point_list_id'] != expected_id:
                     raise HTTPException(422, 'Points Lists cannot be moved or replaced through panel settings.')
@@ -59,6 +66,19 @@ def register_panel_routes(router, store):
                     if not panel['category']:
                         raise HTTPException(422, 'A panel with a Points List requires a Type.')
                     by_id[expected_id].category = panel['category']
+                if panel['nfpa72'] and not panel['category']:
+                    raise HTTPException(422, 'Choose a panel Type before adding NFPA 72.')
+                if panel['nfpa72'] and not expected_form:
+                    expected_form = str(uuid4())
+                    panel['nfpa_form_id'] = expected_form
+                    session.add(NfpaForm(id=expected_form, inspection_id=inspection_id,
+                        name=f"Panel {index + 1}", category=panel['category'], is_original=False,
+                        created_by=request.state.current_user.id, created_at=datetime.now(timezone.utc)))
+                elif expected_form:
+                    form = session.get(NfpaForm, expected_form)
+                    if form is None or form.inspection_id != inspection_id:
+                        raise HTTPException(409, 'The linked NFPA 72 form is unavailable.')
+                    form.category = panel['category']
             if before != after:
                 record_decision(session, request, inspection_id, '', 'panels_updated', {'before': before, 'after': after})
             inspection.panels_json = json.dumps(after)

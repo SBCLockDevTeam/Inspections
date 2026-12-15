@@ -72,7 +72,7 @@ def test_inspection_tabs(tmp_path, monkeypatch):
                 await playwright.expect(b.locator('#inspection-store-phone-number')).to_have_value('(757) 555-0100 ext 42', timeout=12000)
 
                 await a.click('#inspection-tab-nfpa72')
-                await playwright.expect(a.locator('#nfpa-form-selector')).to_be_visible()
+                await playwright.expect(a.locator('#nfpa-empty-message')).to_be_visible()
                 await playwright.expect(b.locator('#inspection-address')).to_have_value('Saved through tabs', timeout=12000)
                 await a.click('#inspection-tab-compliance')
                 checkbox = a.locator(f'#checklist-task-{task_id}-yes')

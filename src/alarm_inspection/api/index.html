@@ -208,7 +208,11 @@ textarea:focus {
   border-color: var(--primary);
 }
 button {
-  width: 100%;
+  width: fit-content;
+  max-width: min(22rem, calc(100% - 16px));
+  justify-self: start;
+  align-self: flex-start;
+  flex-grow: 0;
   padding: 4px 10px;
   margin-top: 12px;
   background: var(--primary);
@@ -459,7 +463,7 @@ button:active {
 #home-menu-button { list-style: none; cursor: pointer; border-radius: 10px; background: var(--panel-alt); color: var(--primary-strong); text-align: center; }
 #home-menu-button::-webkit-details-marker { display: none; }
 .inspection-menu-option {
-  width: 100%;
+  width: auto;
   margin: 0;
   padding: 6px 8px;
   border-radius: 8px;
@@ -974,9 +978,7 @@ button.inspection-menu-option {
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 6px;
 }
-.points-list-picker label,
-#change-panel-type { white-space: nowrap; }
-#change-panel-type { padding: 4px 6px; margin: 0; }
+.points-list-picker label { white-space: nowrap; }
 .inspection-actions-row #event-history-form {
   display: flex;
   min-width: 0;
@@ -1094,7 +1096,7 @@ button.inspection-menu-option {
     .pdf-source-row > .pdf-clear-mapping {padding: 3px;font-size:18px;}
     .pdf-target-row {display:flex;flex-direction:column;gap:4px;}
     .pdf-target-row input, .pdf-target-row select {width:100%;min-width:0;box-sizing:border-box;}
-    .pdf-source-choices button {text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:0;width:100%;}
+    .pdf-source-choices button {text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:0;width:fit-content;}
     @media (min-width:1001px) {
       #simple-workspace .pdf-mapping-grid {grid-template-columns:minmax(150px,1fr) minmax(250px,4fr) minmax(150px,1fr);}
     }
@@ -1129,15 +1131,18 @@ button.inspection-menu-option {
 
 #panel-section details { border: 1px solid var(--border); border-radius: 8px; margin: 12px 0; padding: 12px; }
 #panel-section summary { cursor: pointer; min-height: 44px; font-weight: 600; text-align: left; }
-.panel-equipment-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.panel-equipment-fields .form-field { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
-.panel-equipment-fields input, .panel-equipment-fields select { width: 100%; min-height: 44px; }
+
 .panel-points-status { overflow-wrap: anywhere; }
 .admin-tabs { border-bottom: 1px solid var(--border); gap: 0; padding-bottom: 0; }
 .admin-tabs button { margin: 0 0 -1px; border: 1px solid transparent; border-top: 3px solid transparent; border-radius: 8px 8px 0 0; box-shadow: none; }
 .admin-tabs button[aria-selected="true"] { background: white; color: var(--primary-strong); border-color: var(--border); border-top-color: var(--primary); border-bottom-color: white; }
 .admin-tabs button[aria-selected="false"] { background: transparent; }
-@media(max-width: 600px) { .panel-equipment-fields { grid-template-columns: 1fr; } }
+#nfpa-form-sections > details { border: 1px solid var(--border); border-radius: 8px; margin: 12px 0; padding: 12px; }
+#nfpa-form-sections > details > summary { cursor: pointer; min-height: 36px; font-weight: 600; text-align: left; }
+.panel-nfpa-choice { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+.panel-nfpa-choice input { width: auto; margin: 0; }
+/* Action controls never stretch across a screen, including mobile grids. */
+body button:not(.pdf-target) { flex-grow: 0; justify-self: start; align-self: flex-start; max-width: min(22rem, calc(100% - 16px)); }
 </style></head>
 <body><div class="page-header"><h1>Inspections</h1><div id="user-bar" class="hidden"><span id="active-user-label"></span><span id="live-sync-status" role="status" style="font-size:0.8rem;color:var(--muted)">Live updates on</span><div id="avatar-wrap"><button type="button" id="avatar-button" class="secondary" title="Account menu">JP</button><div id="avatar-menu" class="hidden"><div id="avatar-menu-option-admin" class="avatar-menu-option hidden" role="menuitem" tabindex="0">Administration</div><div id="avatar-menu-option-logout" class="avatar-menu-option" role="menuitem" tabindex="0">Logout</div></div></div></div></div>
 
@@ -1276,14 +1281,19 @@ button.inspection-menu-option {
 <div class="compact-field" data-inspection-field="due_date"><div class="form-field"><label for="inspection-due-date">Due By:</label><input id="inspection-due-date" type="date" ></div></div>
 </div>
 </div></section>
-<section id="export-form-details-section" class="inspection-section inspection-tab-panel" role="tabpanel" aria-labelledby="inspection-tab-nfpa72" hidden><h3 class="inspection-panel-heading">NFPA 72 <span id="nfpa72-progress"></span></h3><div class="inspection-section-body"><div class="form-field"><label for="nfpa-form-selector">NFPA 72 form:</label><select id="nfpa-form-selector"></select><button type="button" id="edit-nfpa-form" class="secondary">Name / Type</button><button type="button" id="add-nfpa-form" class="secondary">Add NFPA 72</button></div><div id="nfpa72-fields" class="inspection-details inspection-data-grid"></div><button type="button" id="refresh-nfpa72" class="secondary">Refresh NFPA 72</button></div></section>
+<section id="export-form-details-section" class="inspection-section inspection-tab-panel" role="tabpanel" aria-labelledby="inspection-tab-nfpa72" hidden><h3 class="inspection-panel-heading">NFPA 72 <span id="nfpa72-progress"></span></h3><div class="inspection-section-body">
+<select id="nfpa-form-selector" hidden aria-hidden="true" tabindex="-1"></select>
+<p id="nfpa-empty-message">Select Add NFPA 72 for a panel on the Panel tab to add its data collection section.</p>
+<div id="nfpa-form-sections"></div>
+<div id="nfpa-form-editor" hidden><div id="nfpa72-fields" class="inspection-details inspection-data-grid"></div><button type="button" id="refresh-nfpa72" class="secondary">Refresh NFPA 72</button></div>
+</div></section>
 <section id="checklist-section" class="inspection-section inspection-tab-panel" role="tabpanel" aria-labelledby="inspection-tab-compliance" hidden><h3 class="inspection-panel-heading">Compliance <span id="checklist-progress"></span></h3><div class="inspection-section-body">
 <div id="compliance-fields" class="inspection-details inspection-data-grid"></div><button type="button" id="refresh-checklist" class="secondary">Refresh Compliance</button>
 </div></section></div>
 <section id="points-events-section" class="inspection-section inspection-tab-panel" role="tabpanel" aria-labelledby="inspection-tab-points"><h3 class="inspection-panel-heading">Points Lists &amp; Events</h3><div class="inspection-section-body"><p id="points-panel-hint">Upload each panel’s Points List from the Panel tab.</p><button type="button" id="configure-panels" class="secondary">Configure Panels</button>
 <div class="inspection-actions-row">
   <div class="compact-field points-list-picker">
-    <div class="form-field"><label for="inspection-point-list-selector" data-help-field="points:category">Points List:</label><select id="inspection-point-list-selector"></select><button type="button" id="change-panel-type" class="secondary" disabled>Change Type</button></div>
+    <div class="form-field"><label for="inspection-point-list-selector" data-help-field="points:category">Points List:</label><select id="inspection-point-list-selector"></select></div>
   </div>
 
   <form id="event-history-form" class="inline-form">
@@ -1346,15 +1356,7 @@ button.inspection-menu-option {
 <div class="download-form-footer"><button type="button" id="close-inspection-exports" class="secondary">Close</button></div>
 </dialog>
 <script src="/integrations.js"></script>
-<dialog id="change-panel-type-dialog" aria-labelledby="change-panel-type-title">
-<h2 id="change-panel-type-title">Change Points List Type</h2>
-<p id="change-panel-type-description"></p>
-<p>Points and accepted test times will be preserved. Future reports will use the saved type.</p>
-<div class="form-field"><label for="saved-panel-category">Security Panel Type:</label><select id="saved-panel-category"></select></div>
-<p id="change-panel-type-message" role="status"></p>
-<button type="button" id="save-panel-type">Save Type</button>
-<button type="button" id="cancel-panel-type" class="secondary">Cancel</button>
-</dialog>
+
 <dialog id="rename-inspection-dialog" aria-labelledby="rename-inspection-title">
 <h2 id="rename-inspection-title">Rename Inspection</h2>
 <form id="rename-inspection-form">
@@ -1364,7 +1366,7 @@ button.inspection-menu-option {
 <button type="button" id="cancel-inspection-name" class="secondary">Cancel</button>
 </form>
 </dialog>
-<dialog id="new-nfpa-form-dialog" class="field-help-dialog"><h2 id="nfpa-form-dialog-title">Add NFPA 72 form</h2><form id="new-nfpa-form"><label for="nfpa-form-name" data-help-field="nfpa:name">Form name</label><input id="nfpa-form-name" maxlength="120" required placeholder="e.g. Main building fire panel"><label for="nfpa-form-category" data-help-field="nfpa:type">Points List Type</label><select id="nfpa-form-category" required></select><p id="nfpa-form-message" role="status"></p><button type="submit">Save form</button><button type="button" id="cancel-nfpa-form" class="secondary">Cancel</button></form></dialog>
+
 <script src="/review.js"></script>
 <script src="/help.js"></script>
 </body></html>

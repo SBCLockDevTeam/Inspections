@@ -61,3 +61,39 @@ def test_panel_limits_and_no_silent_removal(task_app):
     bad = [{**current[0],'category':'Unknown'},current[1]]
     assert client.put(url+'/panels', json={'expected_panels':current,'panels':bad}).status_code == 422
     assert client.get(url).json()['panels'] == current
+
+
+def test_panel_nfpa_toggle_retains_answers_and_tracks_type(task_app):
+    client, store = task_app
+    ident = make_inspection(client); url = f'/api/inspections/{ident}'
+    panels = client.get(url).json()['panels']
+    assert client.get(url+'/nfpa-forms').json()['forms'][0]['visible'] is False
+    updated = [{**panels[0], 'category':'Fire', 'nfpa72':True}, {**empty_panel(),'category':'Fire','nfpa72':True}]
+    result = client.put(url+'/panels',json={'expected_panels':panels,'panels':updated})
+    assert result.status_code == 200, result.text
+    panels = result.json()['panels']; first, second = [p['nfpa_form_id'] for p in panels]
+    assert first and second and first != second
+    task = client.post('/api/admin/inspection-tasks',json={'text':'NFPA panel serial','section':'nfpa72','input_type':'textbox'}).json()['task']
+    assert client.patch(url+f'/checklist/{task["id"]}?nfpa_form_id={first}',json={'value':'Serial A'}).status_code == 200
+    assert client.patch(url+f'/checklist/{task["id"]}?nfpa_form_id={second}',json={'value':'Serial B'}).status_code == 200
+    off = [{**panels[0], 'nfpa72':False},panels[1]]
+    panels = client.put(url+'/panels',json={'expected_panels':panels,'panels':off}).json()['panels']
+    forms = client.get(url+'/nfpa-forms').json()['forms']
+    assert next(f for f in forms if f['id']==first)['visible'] is False
+    again = [{**panels[0],'nfpa72':True,'category':'Burglar'},panels[1]]
+    panels = client.put(url+'/panels',json={'expected_panels':panels,'panels':again}).json()['panels']
+    assert panels[0]['nfpa_form_id'] == first
+    forms = client.get(url+'/nfpa-forms').json()['forms']
+    assert next(f for f in forms if f['id']==first)['category'] == 'Burglar'
+    for form, expected in ((first,'Serial A'),(second,'Serial B')):
+        answers = client.get(url+f'/checklist?nfpa_form_id={form}').json()['tasks']
+        assert next(t for t in answers if t['id']==task['id'])['value'] == expected
+    assert client.put(url+f'/nfpa-forms/{first}',json={'name':'Reassign','category':'Combo'}).status_code == 409
+    forged = [{**panels[0],'nfpa_form_id':second},panels[1]]
+    assert client.put(url+'/panels',json={'expected_panels':panels,'panels':forged}).status_code == 422
+
+    assert upload(client, url, 1, 'Burglar').status_code == 200
+    linked = client.get(url).json()['panels'][0]['point_list_id']
+    assert client.patch(url+f'/point-lists/{linked}/category', json={'category':'Fire','expected_category':'Burglar'}).status_code == 200
+    forms = client.get(url+'/nfpa-forms').json()['forms']
+    assert next(f for f in forms if f['id']==first)['category'] == 'Fire'

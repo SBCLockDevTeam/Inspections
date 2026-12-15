@@ -35,6 +35,9 @@ def test_mobile_help_and_independent_forms(tmp_path, monkeypatch):
                 await playwright.expect(page.locator('#home-screen')).to_be_visible()
                 response=await page.request.post(base+'/api/inspections/blank',data={'store_number':'MOBILE','address':'Test','city':'Norfolk','state':'VA','start_date':'2026-10-01','completion_date':'2026-10-02'})
                 ident=(await response.json())['id']
+                initial=(await (await page.request.get(base+f'/api/inspections/{ident}')).json())['panels']
+                panels=[{**initial[0],'category':'Fire','nfpa72':True},{**initial[0],'category':'Gas Station'}]
+                await page.request.put(base+f'/api/inspections/{ident}/panels',data={'expected_panels':initial,'panels':panels})
                 response=await page.request.post(base+'/api/admin/inspection-tasks',data={'text':'Panel model','section':'nfpa72','input_type':'textbox'})
                 task=(await response.json())['task']['id'];control=f'#checklist-task-{task}'
                 await page.locator('#avatar-button').click();await page.click('#avatar-menu-option-admin');await page.click('#admin-tab-help')
@@ -73,13 +76,13 @@ def test_mobile_help_and_independent_forms(tmp_path, monkeypatch):
                 await page.screenshot(path=str(tmp_path/'help-popup.png'))
                 await popup.get_by_role('button',name='Close',exact=True).click()
                 await playwright.expect(page.locator(control)).to_have_value('Original panel')
-                await page.click('#add-nfpa-form');await page.fill('#nfpa-form-name','Fuel station');await page.select_option('#nfpa-form-category','Gas Station');await page.locator('#new-nfpa-form button[type=submit]').click()
-                await playwright.expect(page.locator('#new-nfpa-form-dialog')).not_to_be_visible()
+                await page.click('#inspection-tab-panel');await page.locator('details[data-panel-index="1"] summary').click();await page.check('#panel-2-nfpa72')
+                await playwright.expect(page.locator('#nfpa-form-sections details')).to_have_count(2)
+                await page.click('#inspection-tab-nfpa72');await page.locator('#nfpa-form-sections summary').nth(1).click()
                 await playwright.expect(page.locator(control)).to_have_value('')
                 await page.fill(control,'Fuel panel');await page.locator(control).press('Tab');await playwright.expect(page.locator('#checklist-message')).to_contain_text('saved')
-                second=await page.locator('#nfpa-form-selector').input_value()
-                await page.select_option('#nfpa-form-selector','');await playwright.expect(page.locator(control)).to_have_value('Original panel')
-                await page.select_option('#nfpa-form-selector',second);await playwright.expect(page.locator(control)).to_have_value('Fuel panel')
+                await page.locator('#nfpa-form-sections summary').first.click();await playwright.expect(page.locator(control)).to_have_value('Original panel')
+                await page.locator('#nfpa-form-sections summary').nth(1).click();await playwright.expect(page.locator(control)).to_have_value('Fuel panel')
                 await page.screenshot(path=str(tmp_path/'mobile.png'),full_page=True)
                 assert errors == []
             finally: await browser.close()

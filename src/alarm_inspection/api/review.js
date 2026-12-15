@@ -186,59 +186,61 @@
   window.selectedNfpaForm = () => selectedNfpaForm;
   const checklistUrl = id => `/api/inspections/${id}/checklist${selectedNfpaForm ? "?nfpa_form_id="+encodeURIComponent(selectedNfpaForm) : ""}`;
   let nfpaForms = [];
-  let editingNfpaForm = false;
   const nfpaSelect = document.getElementById('nfpa-form-selector');
+  const nfpaSections = document.getElementById('nfpa-form-sections');
+  const nfpaEditor = document.getElementById('nfpa-form-editor');
+  let nfpaExpanded = true, nfpaFormsInspection = null, nfpaSwitching = false;
+  function renderNfpaSections() {
+    // Reuse the editor so unsaved controls and event handlers survive collapsing.
+    nfpaEditor.remove(); nfpaSections.replaceChildren();
+    document.getElementById('nfpa-empty-message').hidden = nfpaForms.length > 0;
+    nfpaEditor.hidden = !nfpaForms.length;
+    for (const form of nfpaForms) {
+      const section = document.createElement('details'); section.dataset.nfpaFormId = form.id;
+      const summary = document.createElement('summary');
+      summary.textContent = `${form.panel_number ? 'Panel ' + form.panel_number : form.name}${form.category ? ' — ' + form.category : ''}`;
+      section.append(summary);
+      if (form.id === selectedNfpaForm) {section.open = nfpaExpanded; section.append(nfpaEditor);}
+      summary.addEventListener('click', async event => {
+        event.preventDefault();
+        if (nfpaSwitching) return;
+        if (form.id === selectedNfpaForm) {nfpaExpanded = !section.open; section.open = nfpaExpanded; return;}
+        nfpaSwitching = true;
+        try {
+          await Promise.all([...checklistSaves]);
+          if (hasDraft(nfpaEditor) || window.PdfIntegrations?.hasPendingFormSaves?.()) {checklistMessage.textContent = 'Save current edits before changing NFPA 72 sections.'; return;}
+          selectedNfpaForm = form.id; nfpaSelect.value = form.id; nfpaExpanded = true; mutationVersion++;
+          document.dispatchEvent(new Event('nfpa-form-changed'));
+          await loadInspectionChecklist(currentInspectionId);
+          renderNfpaSections();
+        } finally {nfpaSwitching = false;}
+      });
+      nfpaSections.append(section);
+    }
+    if (!nfpaForms.length) nfpaSections.after(nfpaEditor);
+  }
   async function loadNfpaForms() {
     const id = currentInspectionId;
     if (!id) return;
     const response = await fetch(`/api/inspections/${id}/nfpa-forms`);
     if (!response.ok || currentInspectionId !== id) return;
     const result = await response.json();
-    if (JSON.stringify(nfpaForms) === JSON.stringify(result.forms) && nfpaSelect.options.length) { nfpaSelect.value = selectedNfpaForm; return; }
-    nfpaForms = result.forms;
-    nfpaSelect.replaceChildren(...result.forms.map(f => new Option(f.name + (f.category ? ' — '+f.category : ' — select Type'), f.id)));
+    const forms = result.forms.filter(form => form.visible !== false).sort((a, b) => (a.panel_number ?? Infinity) - (b.panel_number ?? Infinity));
+    if (nfpaFormsInspection === id && JSON.stringify(nfpaForms) === JSON.stringify(forms)) return;
+    if (nfpaFormsInspection === id && (hasDraft(nfpaEditor) || nfpaEditor.contains(document.activeElement) || checklistSaves.size || nfpaSwitching)) return;
+    const previous = selectedNfpaForm;
+    if (nfpaFormsInspection !== id) nfpaExpanded = true;
+    nfpaFormsInspection = id; nfpaForms = forms;
+    nfpaSelect.replaceChildren(...forms.map(f => new Option(f.name + (f.category ? ' — '+f.category : ''), f.id)));
+    if (!forms.some(form => form.id === selectedNfpaForm)) {selectedNfpaForm = forms[0]?.id || ''; nfpaExpanded = true;}
     nfpaSelect.value = selectedNfpaForm;
+    renderNfpaSections();
+    if (previous !== selectedNfpaForm) {
+      mutationVersion++;
+      document.dispatchEvent(new Event('nfpa-form-changed'));
+      await loadInspectionChecklist(id);
+    }
   }
-  nfpaSelect.addEventListener('change', async () => {
-    await Promise.all([...checklistSaves]);
-    if (hasDraft(checklistContainer) || window.PdfIntegrations?.hasPendingFormSaves?.()) { nfpaSelect.value = selectedNfpaForm; checklistMessage.textContent = 'Save current edits before changing NFPA 72 forms.'; return; }
-    selectedNfpaForm = nfpaSelect.value; mutationVersion++;
-    document.dispatchEvent(new Event('nfpa-form-changed'));
-    await loadInspectionChecklist(currentInspectionId);
-  });
-  async function openNfpaFormDialog(edit) {
-    editingNfpaForm = edit;
-    const current = nfpaForms.find(f => f.id === selectedNfpaForm);
-    document.getElementById('nfpa-form-name').value = edit ? current?.name || '' : '';
-    document.getElementById('nfpa-form-dialog-title').textContent = edit ? 'NFPA 72 name and Type' : 'Add NFPA 72 form';
-    document.getElementById('nfpa-form-message').textContent = '';
-    try {
-      const response = await fetch('/api/point-lists/types'); const data = await response.json();
-      const select = document.getElementById('nfpa-form-category');
-      select.replaceChildren(new Option('Select Type…',''), ...data.panel_types.map(t => new Option(t.name,t.name)));
-      select.value = edit ? current?.category || '' : '';
-      document.getElementById('new-nfpa-form-dialog').showModal();
-    } catch { checklistMessage.textContent = 'Unable to load Points List Types.'; }
-  }
-  document.getElementById('add-nfpa-form').onclick = () => openNfpaFormDialog(false);
-  document.getElementById('edit-nfpa-form').onclick = () => openNfpaFormDialog(true);
-  document.getElementById('cancel-nfpa-form').onclick = () => document.getElementById('new-nfpa-form-dialog').close();
-  document.getElementById('new-nfpa-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    const message = document.getElementById('nfpa-form-message');
-    const button = event.submitter; button.disabled = true;
-    try {
-      await Promise.all([...checklistSaves]);
-      if (hasDraft(checklistContainer) || window.PdfIntegrations?.hasPendingFormSaves?.()) throw new Error('Save current edits before adding a form.');
-      const response = await fetch(`/api/inspections/${currentInspectionId}/nfpa-forms${editingNfpaForm ? '/'+(selectedNfpaForm || 'original') : ''}`, {method:editingNfpaForm ? 'PUT' : 'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:document.getElementById('nfpa-form-name').value,category:document.getElementById('nfpa-form-category').value})});
-      const result = await response.json();
-      if (!response.ok) throw new Error(taskError(result,'Unable to add NFPA 72 form.'));
-      selectedNfpaForm = result.id; mutationVersion++;
-      await loadNfpaForms(); document.dispatchEvent(new Event('nfpa-form-changed'));
-      await loadInspectionChecklist(currentInspectionId);
-      document.getElementById('new-nfpa-form-dialog').close();
-    } catch(error) { message.textContent = error.message; } finally {button.disabled=false;}
-  });
   let inspectionPoints = [];
   let pendingEventDates = new Map();
   let showMissingOnly = false;
@@ -284,7 +286,7 @@
   const panelMessage = document.querySelector('#panel-message');
   let savedPanels = [], availablePanelTypes = [], uploadPanelTarget = null;
   let panelSaveQueue = Promise.resolve(), panelSaving = 0;
-  const blankPanel = () => ({category:'', manufacturer:'', model:'', firmware:'', point_list_id:null});
+  const blankPanel = () => ({category:'', manufacturer:'', model:'', firmware:'', point_list_id:null, nfpa72:false, nfpa_form_id:null});
   const copyPanels = panels => panels.map(panel => ({...panel}));
 
   function fillPanelTypeOptions(select, value) {
@@ -296,6 +298,10 @@
 
   function updatePanelActions() {
     panelCount.disabled = panelSaving > 0;
+    for (const checkbox of panelsRoot.querySelectorAll('input[data-panel-field="nfpa72"]')) {
+      checkbox.disabled = panelSaving > 0 || !savedPanels[Number(checkbox.dataset.panelIndex)]?.category;
+      checkbox.title = !savedPanels[Number(checkbox.dataset.panelIndex)]?.category ? 'Select a Type first.' : '';
+    }
     for (const button of panelsRoot.querySelectorAll('[data-upload-panel]')) {
       const panel = savedPanels[Number(button.dataset.uploadPanel)];
       button.disabled = panelSaving > 0 || !panel?.category || hasDraft(panelsRoot);
@@ -314,7 +320,7 @@
     savedPanels.forEach((panel, index) => {
       const details = document.createElement('details'); details.dataset.panelIndex = index; details.open = open.has(index) || index === 0;
       const summary = document.createElement('summary'); summary.textContent = `Panel ${index + 1}${panel.category ? ' — ' + panel.category : ''}`;
-      const fields = document.createElement('div'); fields.className = 'panel-equipment-fields';
+      const fields = document.createElement('div'); fields.className = 'panel-equipment-fields inspection-details inspection-data-grid';
       for (const [key, label] of [['category','Type'],['manufacturer','Manufacturer'],['model','Model'],['firmware','Firmware']]) {
         const row = document.createElement('div'); row.className = 'form-field';
         const name = document.createElement('label'); name.htmlFor = `panel-${index + 1}-${key}`; name.textContent = label + ':';
@@ -325,7 +331,7 @@
         control.addEventListener('change', () => savePanelField(control));
         control.addEventListener('keydown', event => { if(event.key === 'Enter') {event.preventDefault(); control.blur();} });
         control.addEventListener('input', updatePanelActions);
-        row.append(name, control); fields.append(row);
+        row.append(name, control); const compact = document.createElement('div'); compact.className = 'compact-field'; compact.append(row); fields.append(compact);
       }
       const status = document.createElement('p'); status.className = 'panel-points-status';
       const button = document.createElement('button'); button.type = 'button';
@@ -343,7 +349,11 @@
         button.textContent = 'Upload Points List'; button.dataset.uploadPanel = index;
         button.addEventListener('click', () => beginPanelUpload(index));
       }
-      details.append(summary, fields, status, button); panelsRoot.append(details);
+      const nfpaLabel = document.createElement('label'); nfpaLabel.className = 'panel-nfpa-choice';
+      const nfpa = document.createElement('input'); nfpa.type = 'checkbox'; nfpa.id = `panel-${index + 1}-nfpa72`; nfpa.dataset.panelField = 'nfpa72'; nfpa.dataset.panelIndex = index; nfpa.checked = panel.nfpa72;
+      nfpa.addEventListener('change', () => savePanelField(nfpa));
+      nfpaLabel.append(nfpa, document.createTextNode('Add NFPA 72'));
+      details.append(summary, fields, nfpaLabel, status, button); panelsRoot.append(details);
     });
     rememberControls(panelsRoot);
     updatePanelActions();
@@ -363,7 +373,8 @@
         if (!response.ok) throw new Error(taskError(result, 'Unable to save panels.'));
         if (currentInspectionId !== inspectionId) return;
         savedPanels = copyPanels(result.panels);
-        onSaved(result.panels);
+        await onSaved(result.panels);
+        await loadNfpaForms();
         panelMessage.textContent = 'Panels saved.';
       } catch (error) {
         if (currentInspectionId === inspectionId) panelMessage.textContent = error.message;
@@ -375,9 +386,9 @@
   }
 
   function savePanelField(control) {
-    const index = Number(control.dataset.panelIndex), key = control.dataset.panelField, value = control.value;
+    const index = Number(control.dataset.panelIndex), key = control.dataset.panelField, value = controlValue(control);
     return queuePanelSave(before => before.map((panel, i) => i === index ? {...panel, [key]:value} : panel), panels => {
-      if (control.isConnected && control.value === value) {control.value = panels[index][key]; fieldBaselines.set(control, control.value);}
+      if (control.isConnected && controlValue(control) === value) {if (control.type === 'checkbox') control.checked = panels[index][key]; else control.value = panels[index][key]; fieldBaselines.set(control, controlValue(control));}
       const summary = panelsRoot.querySelector(`details[data-panel-index="${index}"] summary`);
       if (summary) summary.textContent = `Panel ${index + 1}${panels[index].category ? ' — ' + panels[index].category : ''}`;
     });
@@ -2082,7 +2093,7 @@
     inspectionMessage.textContent = 'Saving all changes...';
     await panelSaveQueue;
     for (const control of panelsRoot.querySelectorAll('[data-panel-field]')) {
-      if (fieldBaselines.get(control) !== control.value) await savePanelField(control);
+      if (fieldBaselines.get(control) !== controlValue(control)) await savePanelField(control);
     }
     if (hasDraft(panelsRoot)) { inspectionMessage.textContent = 'Panel changes remain unsaved. Review the message on the Panel tab.'; return; }
 
@@ -2282,61 +2293,8 @@
   });
 
   let displayedPointLists = [];
-  const changePanelType = document.querySelector('#change-panel-type');
-  const categoryDialog = document.querySelector('#change-panel-type-dialog');
-  const categorySelect = document.querySelector('#saved-panel-category');
-  const categoryMessage = document.querySelector('#change-panel-type-message');
-  const saveCategory = document.querySelector('#save-panel-type');
-  const cancelCategory = document.querySelector('#cancel-panel-type');
-  let categoryTarget = null;
-  changePanelType.addEventListener('click', async () => {
-    const panel = displayedPointLists.find(item => item.id === currentPointListId);
-    if (!panel) return;
-    categoryTarget = { inspectionId: currentInspectionId, ...panel };
-    const target = categoryTarget;
-    categoryMessage.textContent = 'Loading types...';
-    categorySelect.replaceChildren();
-    saveCategory.disabled = true;
-    document.querySelector('#change-panel-type-description').textContent = formatPointListLabel(panel);
-    categoryDialog.showModal();
-    try {
-      const types = await loadPanelTypes();
-      if (categoryTarget !== target || !categoryDialog.open) return;
-      for (const item of types) categorySelect.add(new Option(item.name, item.name));
-      categorySelect.value = panel.category;
-      categoryMessage.textContent = '';
-      saveCategory.disabled = false;
-    } catch (error) { if (categoryTarget === target && categoryDialog.open) categoryMessage.textContent = error.message; }
-  });
-  cancelCategory.addEventListener('click', () => categoryDialog.close());
-  categoryDialog.addEventListener('cancel', event => {
-    if (cancelCategory.disabled) event.preventDefault();
-  });
-  saveCategory.addEventListener('click', async () => {
-    if (!categoryTarget || saveCategory.disabled) return;
-    const target = categoryTarget;
-    saveCategory.disabled = cancelCategory.disabled = true;
-    try {
-      const response = await fetch(`/api/inspections/${target.inspectionId}/point-lists/${target.id}/category`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category: categorySelect.value, expected_category: target.category }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.detail || 'Saving type failed.');
-      if (currentInspectionId === target.inspectionId) {
-        viewVersion++;
-        displayedPointLists = displayedPointLists.map(item => item.id === target.id ? {...item, category: result.category} : item);
-        renderInspectionPointListSelector(displayedPointLists, currentPointListId);
-        inspectionMessage.textContent = `Points List type saved: ${result.category}.`;
-      }
-      categoryDialog.close();
-    } catch (error) { categoryMessage.textContent = error.message || 'Connection interrupted. Please try again.'; }
-    finally { saveCategory.disabled = cancelCategory.disabled = false; }
-  });
-
   function renderInspectionPointListSelector(pointLists, selectedPointListId) {
     displayedPointLists = pointLists || [];
-    changePanelType.disabled = !displayedPointLists.some(item => item.id === selectedPointListId);
     if (!inspectionPointListSelector) {
       return;
     }
@@ -2479,7 +2437,7 @@
       activateInspectionTab('points-events-section');
     }
     currentInspectionId = inspection.id;
-    loadNfpaForms();
+    await loadNfpaForms();
     inspectionName.textContent = inspection.name;
     renderPanels(inspection.panels || [], switchingInspection);
     panelMessage.textContent = '';
