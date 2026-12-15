@@ -32,6 +32,8 @@ class Inspection(Base):
     address: Mapped[str] = mapped_column(String(500))
     city: Mapped[str] = mapped_column(String(120), default="")
     state: Mapped[str] = mapped_column(String(2), default="")
+    manager_name: Mapped[str] = mapped_column(String(120), default="")
+    store_phone_number: Mapped[str] = mapped_column(String(80), default="")
     inspector_name: Mapped[str] = mapped_column(String(120), default="")
     start_date: Mapped[date] = mapped_column(Date)
     completion_date: Mapped[date] = mapped_column(Date)
@@ -310,7 +312,7 @@ def _ensure_inspection_columns(engine) -> None:
         statements.append(
             "ALTER TABLE inspections ADD COLUMN inspector_name VARCHAR(120) DEFAULT ''"
         )
-    for column, length in (("city", 120), ("state", 2)):
+    for column, length in (("city", 120), ("state", 2), ("manager_name", 120), ("store_phone_number", 80)):
         if column not in existing_columns:
             statements.append(f"ALTER TABLE inspections ADD COLUMN {column} VARCHAR({length}) DEFAULT ''")
     with engine.begin() as connection:

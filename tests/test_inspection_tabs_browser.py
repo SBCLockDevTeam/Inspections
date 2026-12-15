@@ -65,7 +65,12 @@ def test_inspection_tabs(tmp_path, monkeypatch):
                 await a.click('#inspection-tab-store-data')
                 await playwright.expect(a.locator('#inspection-store-number')).to_be_visible()
                 await playwright.expect(a.locator('#points-events-section')).to_be_hidden()
+                await a.fill('#inspection-manager-name', 'Alex Manager')
+                await a.fill('#inspection-store-phone-number', '(757) 555-0100 ext 42')
                 await a.fill('#inspection-address', 'Saved through tabs')
+                await playwright.expect(b.locator('#inspection-manager-name')).to_have_value('Alex Manager', timeout=12000)
+                await playwright.expect(b.locator('#inspection-store-phone-number')).to_have_value('(757) 555-0100 ext 42', timeout=12000)
+
                 await a.click('#inspection-tab-nfpa72')
                 await playwright.expect(a.locator('#nfpa-form-selector')).to_be_visible()
                 await playwright.expect(b.locator('#inspection-address')).to_have_value('Saved through tabs', timeout=12000)

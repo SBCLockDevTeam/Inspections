@@ -76,6 +76,8 @@ class NewInspection(BaseModel):
     store_type: str = Field(default="Walmart - Supercenter", min_length=1, max_length=80)
     city: str = Field(min_length=1, max_length=120)
     state: str = Field(min_length=2, max_length=2)
+    manager_name: str = Field(default="", max_length=120)
+    store_phone_number: str = Field(default="", max_length=80)
     inspector_name: str = Field(default="", max_length=120)
     start_date: date
     completion_date: date
@@ -359,6 +361,8 @@ def create_router(store) -> APIRouter:
                 "store_number": inspection.store_number,
                 "store_type": inspection.store_type,
                 "address": inspection.address,
+                "manager_name": inspection.manager_name,
+                "store_phone_number": inspection.store_phone_number,
                 "inspector_name": inspection.inspector_name,
                 "start_date": inspection.start_date.isoformat(),
                 "completion_date": inspection.completion_date.isoformat(),
@@ -455,6 +459,14 @@ def create_router(store) -> APIRouter:
             if inspection is None or inspection.status == "deleted":
                 return {"error": "inspection not found"}
 
+            contacts = {}
+            for field, limit in (("manager_name", 120), ("store_phone_number", 80)):
+                if field in payload:
+                    value = payload[field]
+                    if not isinstance(value, str) or len(value.strip()) > limit:
+                        raise HTTPException(status_code=422, detail=f"{field.replace('_', ' ').title()} must be text of at most {limit} characters.")
+                    contacts[field] = value.strip()
+
             city = normalize_city(str(payload.get("city") or "")) if "city" in payload else inspection.city
             state = normalize_state(str(payload.get("state") or "")) if "state" in payload else inspection.state
             if ("city" in payload and (not city or len(city) > 120)) or ("state" in payload and not state):
@@ -497,6 +509,8 @@ def create_router(store) -> APIRouter:
                 inspection.address = address
             inspection.city = city
             inspection.state = state
+            for field, value in contacts.items():
+                setattr(inspection, field, value)
             if "inspector_name" in payload:
                 inspection.inspector_name = inspector_name
             if start_date is not None:
@@ -514,6 +528,8 @@ def create_router(store) -> APIRouter:
                 "store_number": inspection.store_number,
                 "store_type": inspection.store_type,
                 "address": inspection.address,
+                "manager_name": inspection.manager_name,
+                "store_phone_number": inspection.store_phone_number,
                 "inspector_name": inspection.inspector_name,
                 "start_date": inspection.start_date.isoformat(),
                 "completion_date": inspection.completion_date.isoformat(),

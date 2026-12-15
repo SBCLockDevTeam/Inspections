@@ -117,6 +117,8 @@
   const inspectionCity = document.querySelector('#inspection-city');
   const inspectionState = document.querySelector('#inspection-state');
   const inspectionAddress = document.querySelector('#inspection-address');
+  const inspectionManager = document.querySelector('#inspection-manager-name');
+  const inspectionStorePhone = document.querySelector('#inspection-store-phone-number');
   const inspectionInspector = document.querySelector('#inspection-inspector');
   const inspectionStartDate = document.querySelector('#inspection-start-date');
   const inspectionDueDate = document.querySelector('#inspection-due-date');
@@ -276,7 +278,7 @@
   document.addEventListener('change', () => { mutationVersion++; });
   const detailFields = () => ({ store_number: inspectionStoreNumber, store_type: inspectionStoreType,
     address: inspectionAddress, city: inspectionCity, state: inspectionState,
-    inspector_name: inspectionInspector, start_date: inspectionStartDate, completion_date: inspectionEndDate, due_date: inspectionDueDate });
+    manager_name: inspectionManager, store_phone_number: inspectionStorePhone, inspector_name: inspectionInspector, start_date: inspectionStartDate, completion_date: inspectionEndDate, due_date: inspectionDueDate });
 
   async function refreshSharedState() {
     if (syncing || !currentUser || currentScreen === 'login' || document.hidden || pendingWrites || loadingInspection) return;
@@ -2093,6 +2095,7 @@
   let renameTarget = null;
   document.querySelector('#rename-inspection').addEventListener('click', () => {
     if (!currentUser?.is_admin || !currentInspectionId) return;
+    closeInspectionMenu();
     renameTarget = {id: currentInspectionId, name: inspectionName.textContent};
     renameInput.value = renameTarget.name;
     renameMessage.textContent = '';
@@ -2223,6 +2226,8 @@
       address: inspectionAddress?.value || '',
       city: inspectionCity?.value || '',
       state: inspectionState?.value || '',
+      manager_name: inspectionManager?.value || '',
+      store_phone_number: inspectionStorePhone?.value || '',
       inspector_name: inspectionInspector?.value || '',
       start_date: inspectionStartDate?.value || '',
       completion_date: inspectionEndDate?.value || '',
@@ -2340,6 +2345,8 @@
     if (inspectionAddress) {
       inspectionAddress.value = inspection.address || '';
     }
+    inspectionManager.value = inspection.manager_name || '';
+    inspectionStorePhone.value = inspection.store_phone_number || '';
     if (inspectionInspector) {
       inspectionInspector.value = inspection.inspector_name || '';
     }
@@ -3334,7 +3341,7 @@
     }
   });
 
-  [inspectionStoreNumber, inspectionStoreType, inspectionAddress, inspectionCity, inspectionState, inspectionInspector].forEach((element) => {
+  [inspectionStoreNumber, inspectionStoreType, inspectionAddress, inspectionCity, inspectionState, inspectionInspector, inspectionManager, inspectionStorePhone].forEach((element) => {
     element?.addEventListener('change', async () => {
       await saveInspectionDetails();
     });

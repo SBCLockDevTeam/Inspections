@@ -9,6 +9,8 @@ NATIVE_FIELDS = [
     ('address', 'Address', 'textbox', 500),
     ('city', 'City', 'textbox', 120),
     ('state', 'State', 'textbox', 2),
+    ('manager_name', 'Manager Name', 'textbox', 120),
+    ('store_phone_number', 'Store Phone Number', 'textbox', 80),
     ('inspector_name', 'Inspector', 'textbox', 120),
     ('start_date', 'Start Date', 'date', 10),
     ('completion_date', 'End Date', 'date', 10),

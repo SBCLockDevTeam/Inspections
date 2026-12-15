@@ -129,7 +129,7 @@ class SourceRef(Contract):
 
     @model_validator(mode='after')
     def allowlist(self):
-        allowed = {'inspection': {'store_number', 'store_type', 'address', 'city', 'state', 'inspector_name',
+        allowed = {'inspection': {'store_number', 'store_type', 'address', 'city', 'state', 'manager_name', 'store_phone_number', 'inspector_name',
                                   'start_date', 'completion_date', 'due_date'},
                    'panel': {'id', 'category', 'accepted_points', 'accepted_times'},
                    'count': {'installed', 'tested_good'}}
