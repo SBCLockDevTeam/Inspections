@@ -56,7 +56,7 @@ def test_inspection_tabs(tmp_path, monkeypatch):
                     await playwright.expect(page.locator('#home-screen')).to_be_visible()
                     await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection_id}"]').click()
                     await playwright.expect(page.locator('#inspection-screen')).to_be_visible()
-                await playwright.expect(a.locator('#inspection-tabs [role="tab"]')).to_have_text(['Points', 'Store Data', 'NFPA 72', 'Compliance'])
+                await playwright.expect(a.locator('#inspection-tabs [role="tab"]')).to_have_text(['Points', 'Panel', 'Store Data', 'NFPA 72', 'Compliance'])
                 await playwright.expect(a.locator('.inspection-tab-panel:visible')).to_have_count(1)
                 await playwright.expect(a.locator('#points-events-section')).to_be_visible()
                 await a.click('#edit-table')
@@ -103,7 +103,7 @@ def test_inspection_tabs(tmp_path, monkeypatch):
                 await a.click('#inspection-tab-points')
                 result = await a.request.get(base+f'/api/inspections/{inspection_id}')
                 assert (await result.json())['accepted_points'][0]['text'] == 'Private point edit'
-                for key, selected in [('ArrowRight', 'store-data'), ('End', 'compliance'), ('Home', 'points'), ('ArrowLeft', 'compliance')]:
+                for key, selected in [('ArrowRight', 'panel'), ('End', 'compliance'), ('Home', 'points'), ('ArrowLeft', 'compliance')]:
                     await a.locator('#inspection-tabs [aria-selected="true"]').press(key)
                     await playwright.expect(a.locator('#inspection-tab-'+selected)).to_be_focused()
                     await playwright.expect(a.locator('#inspection-tab-'+selected)).to_have_attribute('aria-selected', 'true')
@@ -113,7 +113,7 @@ def test_inspection_tabs(tmp_path, monkeypatch):
                 await a.evaluate("window.InspectionNavigation.reveal(document.querySelector('#checklist-task-"+task_id+"-yes'))")
                 await playwright.expect(a.locator('#checklist-section')).to_be_visible()
                 await a.set_viewport_size({'width': 390, 'height': 844})
-                for key in ['points', 'store-data', 'nfpa72', 'compliance']:
+                for key in ['points', 'panel', 'store-data', 'nfpa72', 'compliance']:
                     await a.click('#inspection-tab-'+key)
                     await playwright.expect(a.locator('.inspection-tab-panel:visible')).to_have_count(1)
                     assert await a.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')

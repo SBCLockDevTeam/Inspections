@@ -45,6 +45,7 @@ def test_migration_is_idempotent_and_preserves_explicit_locations(tmp_path, monk
         row = session.get(Inspection, "legacy")
         assert row.name == "0042-Norfolk-VA-09-2026"
         assert row.address == "123 Main St, Norfolk, VA 23502"
+        assert row.panels_json == '[]'
         assert row.manager_name == ''
         assert row.store_phone_number == ''
         row.manager_name = 'Migration preserved'

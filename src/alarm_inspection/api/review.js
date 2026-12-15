@@ -132,7 +132,6 @@
   const inspectionMenuWrap = document.querySelector('#inspection-menu-wrap');
   const inspectionMenuButton = document.querySelector('#inspection-menu-button');
   const inspectionMenu = document.querySelector('#inspection-menu');
-  const inspectionMenuAddPointListOption = document.querySelector('#inspection-menu-option-add-point-list');
   const inspectionMenuDeletePointListOption = document.querySelector('#inspection-menu-option-delete-point-list');
   const inspectionMenuEditNfpaOption = document.querySelector('#inspection-menu-option-edit-nfpa');
   const inspectionMenuToggleMissingOption = document.querySelector('#inspection-menu-option-toggle-missing');
@@ -265,7 +264,7 @@
   const fieldBaselines = new WeakMap();
   const controlValue = (control) => control.type === 'checkbox' ? control.checked : control.value;
   const rememberControls = (root) => root?.querySelectorAll('input,select,textarea').forEach((control) => fieldBaselines.set(control, controlValue(control)));
-  if (window.PdfIntegrations) window.PdfIntegrations.hasLegacyDrafts = () => checklistSaves.size > 0 || hasDraft(document.querySelector('#store-data-section')) || hasDraft(checklistContainer) || hasDraft(acceptedPointsBody);
+  if (window.PdfIntegrations) window.PdfIntegrations.hasLegacyDrafts = () => checklistSaves.size > 0 || hasDraft(document.querySelector('#store-data-section')) || hasDraft(checklistContainer) || hasDraft(panelsRoot) || hasDraft(acceptedPointsBody);
   const hasDraft = (root) => Boolean(root?.querySelector('[data-checklist-dirty="true"]')) || [...(root?.querySelectorAll('input,select,textarea') || [])].some((control) => control.id !== "nfpa-form-selector" && fieldBaselines.has(control) && fieldBaselines.get(control) !== controlValue(control));
   const rememberResponse = (url, value) => liveSnapshots.set(url, JSON.stringify(value));
   const fetch = async (url, options = {}) => {
@@ -279,6 +278,139 @@
   const detailFields = () => ({ store_number: inspectionStoreNumber, store_type: inspectionStoreType,
     address: inspectionAddress, city: inspectionCity, state: inspectionState,
     manager_name: inspectionManager, store_phone_number: inspectionStorePhone, inspector_name: inspectionInspector, start_date: inspectionStartDate, completion_date: inspectionEndDate, due_date: inspectionDueDate });
+
+  const panelsRoot = document.querySelector('#inspection-panels');
+  const panelCount = document.querySelector('#inspection-panel-count');
+  const panelMessage = document.querySelector('#panel-message');
+  let savedPanels = [], availablePanelTypes = [], uploadPanelTarget = null;
+  let panelSaveQueue = Promise.resolve(), panelSaving = 0;
+  const blankPanel = () => ({category:'', manufacturer:'', model:'', firmware:'', point_list_id:null});
+  const copyPanels = panels => panels.map(panel => ({...panel}));
+
+  function fillPanelTypeOptions(select, value) {
+    select.replaceChildren(new Option('Choose Type', ''));
+    for (const item of availablePanelTypes) select.add(new Option(item.name, item.name));
+    if (value && !availablePanelTypes.some(item => item.name === value)) select.add(new Option(value, value));
+    select.value = value;
+  }
+
+  function updatePanelActions() {
+    panelCount.disabled = panelSaving > 0;
+    for (const button of panelsRoot.querySelectorAll('[data-upload-panel]')) {
+      const panel = savedPanels[Number(button.dataset.uploadPanel)];
+      button.disabled = panelSaving > 0 || !panel?.category || hasDraft(panelsRoot);
+    }
+  }
+
+  function renderPanels(panels, force = false) {
+    if (!force && (panelSaving || hasDraft(panelsRoot) || panelsRoot.contains(document.activeElement))) return;
+    if (!force && JSON.stringify(panels) === JSON.stringify(savedPanels)) return;
+    const open = new Set([...panelsRoot.querySelectorAll('details[open]')].map(node => Number(node.dataset.panelIndex)));
+    savedPanels = copyPanels(panels.length ? panels : [blankPanel()]);
+    panelCount.replaceChildren(...[1,2,3,4].map(count => new Option(String(count), String(count))));
+    if (savedPanels.length > 4) panelCount.add(new Option(`${savedPanels.length} existing panels`, String(savedPanels.length)));
+    panelCount.value = String(savedPanels.length);
+    panelsRoot.replaceChildren();
+    savedPanels.forEach((panel, index) => {
+      const details = document.createElement('details'); details.dataset.panelIndex = index; details.open = open.has(index) || index === 0;
+      const summary = document.createElement('summary'); summary.textContent = `Panel ${index + 1}${panel.category ? ' — ' + panel.category : ''}`;
+      const fields = document.createElement('div'); fields.className = 'panel-equipment-fields';
+      for (const [key, label] of [['category','Type'],['manufacturer','Manufacturer'],['model','Model'],['firmware','Firmware']]) {
+        const row = document.createElement('div'); row.className = 'form-field';
+        const name = document.createElement('label'); name.htmlFor = `panel-${index + 1}-${key}`; name.textContent = label + ':';
+        const control = document.createElement(key === 'category' ? 'select' : 'input');
+        control.id = name.htmlFor; control.dataset.panelField = key; control.dataset.panelIndex = index;
+        if (key === 'category') fillPanelTypeOptions(control, panel[key]);
+        else { control.type = 'text'; control.maxLength = 120; control.value = panel[key]; }
+        control.addEventListener('change', () => savePanelField(control));
+        control.addEventListener('keydown', event => { if(event.key === 'Enter') {event.preventDefault(); control.blur();} });
+        control.addEventListener('input', updatePanelActions);
+        row.append(name, control); fields.append(row);
+      }
+      const status = document.createElement('p'); status.className = 'panel-points-status';
+      const button = document.createElement('button'); button.type = 'button';
+      if (panel.point_list_id) {
+        status.textContent = 'Points List uploaded.';
+        button.textContent = 'Open Points List';
+        button.addEventListener('click', async () => {
+          await panelSaveQueue;
+          if (hasDraft(panelsRoot)) { panelMessage.textContent = 'Save or reload panel edits before opening the Points List.'; return; }
+          await openInspection(currentInspectionId, panel.point_list_id);
+          activateInspectionTab('points-events-section');
+        });
+      } else {
+        status.textContent = 'No Points List uploaded.';
+        button.textContent = 'Upload Points List'; button.dataset.uploadPanel = index;
+        button.addEventListener('click', () => beginPanelUpload(index));
+      }
+      details.append(summary, fields, status, button); panelsRoot.append(details);
+    });
+    rememberControls(panelsRoot);
+    updatePanelActions();
+  }
+
+  function queuePanelSave(makeAfter, onSaved = () => {}) {
+    const inspectionId = currentInspectionId;
+    panelSaving++; updatePanelActions();
+    panelSaveQueue = panelSaveQueue.catch(() => {}).then(async () => {
+      if (inspectionId !== currentInspectionId) return;
+      const before = copyPanels(savedPanels), after = makeAfter(before);
+      if (JSON.stringify(after) === JSON.stringify(before)) return;
+      panelMessage.textContent = 'Saving panels…';
+      try {
+        const response = await fetch(`/api/inspections/${inspectionId}/panels`, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({panels:after, expected_panels:before})});
+        const result = await response.json();
+        if (!response.ok) throw new Error(taskError(result, 'Unable to save panels.'));
+        if (currentInspectionId !== inspectionId) return;
+        savedPanels = copyPanels(result.panels);
+        onSaved(result.panels);
+        panelMessage.textContent = 'Panels saved.';
+      } catch (error) {
+        if (currentInspectionId === inspectionId) panelMessage.textContent = error.message;
+      } finally {
+        if (currentInspectionId === inspectionId) panelCount.value = String(savedPanels.length);
+      }
+    }).finally(() => { panelSaving--; updatePanelActions(); });
+    return panelSaveQueue;
+  }
+
+  function savePanelField(control) {
+    const index = Number(control.dataset.panelIndex), key = control.dataset.panelField, value = control.value;
+    return queuePanelSave(before => before.map((panel, i) => i === index ? {...panel, [key]:value} : panel), panels => {
+      if (control.isConnected && control.value === value) {control.value = panels[index][key]; fieldBaselines.set(control, control.value);}
+      const summary = panelsRoot.querySelector(`details[data-panel-index="${index}"] summary`);
+      if (summary) summary.textContent = `Panel ${index + 1}${panels[index].category ? ' — ' + panels[index].category : ''}`;
+    });
+  }
+
+  panelCount.addEventListener('change', async () => {
+    const count = Number(panelCount.value);
+    if (hasDraft(panelsRoot)) {panelCount.value = String(savedPanels.length); panelMessage.textContent = 'Save or reload panel edits before changing the number of panels.'; return;}
+    await queuePanelSave(before => Array.from({length:count}, (_, i) => before[i] || blankPanel()), panels => renderPanels(panels, true));
+  });
+  document.querySelector('#reload-panels').addEventListener('click', async () => {
+    await panelSaveQueue;
+    if (hasDraft(panelsRoot) && !window.confirm('Discard unsaved panel edits and reload saved values?')) return;
+    const id = currentInspectionId;
+    try {
+      const response = await fetch(`/api/inspections/${id}`); const result = await response.json();
+      if (!response.ok || result.error) throw new Error(result.error || 'Unable to reload panels.');
+      if (id === currentInspectionId) {renderPanels(result.panels, true); panelMessage.textContent = 'Panels reloaded.';}
+    } catch(error) { panelMessage.textContent = error.message; }
+  });
+  document.querySelector('#configure-panels').addEventListener('click', () => activateInspectionTab('panel-section', true));
+  async function beginPanelUpload(index) {
+    await panelSaveQueue;
+    const panel = savedPanels[index];
+    if (!panel?.category || panel.point_list_id || hasDraft(panelsRoot)) return;
+    resetCreateForm();
+    try { await loadPanelTypes(); } catch(error) {panelMessage.textContent = error.message; return;}
+    uploadPanelTarget = {inspectionId:currentInspectionId, number:index + 1, category:panel.category};
+    const select = lists.querySelector('select'); select.value = panel.category; select.disabled = true;
+    document.querySelector('#create-screen h2').textContent = `Panel ${index + 1} — Upload Points List`;
+    message.textContent = '';
+    showScreen('create');
+  }
 
   async function refreshSharedState() {
     if (syncing || !currentUser || currentScreen === 'login' || document.hidden || pendingWrites || loadingInspection) return;
@@ -328,7 +460,7 @@
           // Shared panel types were refreshed above.
         } else if (tab === 'admin-tab-integrations') {
           await window.PdfIntegrations?.refreshAdmin();
-        } else if (tab === 'admin-tab-inspection-tasks') await collection('/api/admin/inspection-tasks', inspectionTasksBody, loadAdminInspectionTasks);
+        } else if (['admin-tab-store-data','admin-tab-nfpa72','admin-tab-compliance'].includes(tab)) await collection('/api/admin/inspection-tasks', inspectionTasksBody, loadAdminInspectionTasks);
       }
       if (currentScreen === 'inspection' && inspectionId && valid()) {
         const url = `/api/inspections/${inspectionId}${listId ? `?point_list_id=${encodeURIComponent(listId)}` : ''}`;
@@ -363,6 +495,7 @@
             control.value = value; fieldBaselines.set(control, value);
           }
         }
+        renderPanels(result.panels || []);
         const pointLists = result.point_lists || [];
         if (!listId && result.selected_point_list_id) {
           await openInspection(inspectionId, result.selected_point_list_id); return;
@@ -941,6 +1074,14 @@
   });
 
   function showAdminTab(name) {
+    const section = {'store-data':'store_data', nfpa72:'nfpa72', compliance:'compliance'}[name];
+    const tasksPanel = document.querySelector('#admin-panel-inspection-tasks');
+    tasksPanel.classList.toggle('hidden', !section);
+    if (section) {
+      document.querySelector('#admin-panel-' + name).append(tasksPanel);
+      for (const group of inspectionTasksBody.querySelectorAll('.admin-data-section')) group.hidden = group.dataset.section !== section;
+    }
+
     for (const tab of adminTabs) {
       const active = tab.id === `admin-tab-${name}`;
       tab.setAttribute('aria-selected', String(active));
@@ -955,6 +1096,7 @@
     if (!response.ok || result.error) throw new Error(result.error || 'Unable to load panel types.');
     rememberResponse('/api/point-lists/types', result);
     const types = result.panel_types || [];
+    availablePanelTypes = types;
     for (const select of document.querySelectorAll('select[name=point_list_category]')) {
       const selected = select.value || 'Combo';
       select.replaceChildren();
@@ -972,6 +1114,8 @@
       row.append(name);
       panelTypesBody?.append(row);
     }
+    for (const select of document.querySelectorAll('[data-panel-field=category]')) fillPanelTypeOptions(select, select.value);
+    if (uploadPanelTarget) { const select = lists.querySelector('select'); select.value = uploadPanelTarget.category; select.disabled = true; }
     return types;
   }
 
@@ -979,7 +1123,7 @@
     tab.addEventListener('click', async () => {
       showAdminTab(tab.id.replace('admin-tab-', ''));
       if (tab.id === 'admin-tab-integrations') await window.PdfIntegrations?.refreshAdmin(true);
-      if (tab.id === 'admin-tab-inspection-tasks') {
+      if (['admin-tab-store-data','admin-tab-nfpa72','admin-tab-compliance'].includes(tab.id)) {
         inspectionTasksMessage.textContent = '';
         try { await loadAdminInspectionTasks(); }
         catch (error) { inspectionTasksMessage.textContent = error.message; }
@@ -1417,6 +1561,8 @@
 
     message.textContent = 'Adding Points List...';
     const data = new FormData();
+    if (!uploadPanelTarget || uploadPanelTarget.inspectionId !== currentInspectionId) { message.textContent = 'Choose a panel from the Panel tab first.'; return false; }
+    data.append('panel_number', String(uploadPanelTarget.number));
     data.append('point_list_category', category);
     data.append('points_file', file);
     data.append('point_decisions', decisionField.value || '[]');
@@ -1433,6 +1579,8 @@
 
     modal.classList.remove('open');
     await openInspection(currentInspectionId, result.point_list_id || null);
+    uploadPanelTarget = null;
+    activateInspectionTab('points-events-section');
     resetCreateForm();
     showScreen('inspection');
     inspectionMessage.textContent = `Points List added: ${formatPointListLabel({ category, filename: result.filename || 'uploaded file' })}.`;
@@ -1932,6 +2080,12 @@
       return;
     }
     inspectionMessage.textContent = 'Saving all changes...';
+    await panelSaveQueue;
+    for (const control of panelsRoot.querySelectorAll('[data-panel-field]')) {
+      if (fieldBaselines.get(control) !== control.value) await savePanelField(control);
+    }
+    if (hasDraft(panelsRoot)) { inspectionMessage.textContent = 'Panel changes remain unsaved. Review the message on the Panel tab.'; return; }
+
     for (const control of checklistContainer.querySelectorAll('[data-task-id]')) {
       if (!control.disabled && fieldBaselines.get(control) !== controlValue(control)) control.dispatchEvent(new Event('change', { bubbles: true }));
     }
@@ -2188,7 +2342,8 @@
     }
     inspectionPointListSelector.replaceChildren();
     for (const item of pointLists || []) {
-      const label = formatPointListLabel(item);
+      const number = savedPanels.findIndex(panel => panel.point_list_id === item.id) + 1;
+      const label = `${number ? 'Panel ' + number + ' — ' : ''}${formatPointListLabel(item)}`;
       inspectionPointListSelector.add(new Option(label, item.id));
     }
     if (selectedPointListId) {
@@ -2318,13 +2473,16 @@
     showMissingOnly = false;
     tableEditable = false;
     syncTableEditButtons();
-    if (currentInspectionId !== inspection.id) {
+    const switchingInspection = currentInspectionId !== inspection.id;
+    if (switchingInspection) {
       selectedNfpaForm = '';
       activateInspectionTab('points-events-section');
     }
     currentInspectionId = inspection.id;
     loadNfpaForms();
     inspectionName.textContent = inspection.name;
+    renderPanels(inspection.panels || [], switchingInspection);
+    panelMessage.textContent = '';
     savedInspectionReasons = inspection.reasons;
     renderInspectionReasons(pendingReasonsSave?.id === inspection.id ? pendingReasonsSave.after : savedInspectionReasons);
     reasonsMessage.textContent = pendingReasonsSave?.id === inspection.id ? 'Saving…' : '';
@@ -2716,19 +2874,6 @@
 
   refreshInspectionsButton?.addEventListener('click', async () => {
     await loadInspections();
-  });
-
-  inspectionMenuAddPointListOption?.addEventListener('click', async () => {
-    closeInspectionMenu();
-    if (!currentInspectionId) {
-      inspectionMessage.textContent = 'Open an inspection before adding a Points List.';
-      return;
-    }
-    resetCreateForm();
-    try { await loadPanelTypes(); }
-    catch (error) { inspectionMessage.textContent = error.message; return; }
-    message.textContent = '';
-    showScreen('create');
   });
 
   inspectionMenuDeletePointListOption?.addEventListener('click', async () => {

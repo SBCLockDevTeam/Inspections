@@ -1,5 +1,10 @@
 # Decision Log
 
+## December 15, 2026 — Panel equipment and matching Administration tabs
+
+Add Panel between Points and Store Data. Keep 1–4 numbered slots with Type, Manufacturer, Model, Firmware, and one reviewed Points List per slot. Type choices use the existing shared Panel Types. Autosave equipment changes; reject stale panel snapshots and duplicate uploads. Project legacy lists without changing their identifiers or evidence. Block reductions that would remove saved details or a list; preserve legacy NFPA equipment task answers rather than guessing their panel. Administration begins with matching Points, Panel, Store Data, NFPA 72 and Compliance tabs; retain shared Users, PDF Templates and Help Administration tools. Verify in local Docker before production approval.
+
+
 ## December 11, 2026 — Compliance phone layout and save assessment
 
 Show Compliance fields in a single left-aligned column, with descriptions above their controls and 44-pixel touch targets. Checkbox and dropdown decisions save on change; typed checklist values save on leaving the field or Enter. Store Data text saves on leaving the field. Keep inspection Save for pending edits and retries, and retain explicit commits for Points edits/review, new inspections, rename/type dialogs, PDF drafts/integrations and administration. Status/reasons and user toggles already save on change. No autosave or approval rules are changed.

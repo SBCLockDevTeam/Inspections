@@ -1,0 +1,26 @@
+"""Stable panel slots retain their associated Points Lists and equipment details."""
+import json
+
+PANEL_FIELDS = ('category', 'manufacturer', 'model', 'firmware')
+
+
+def empty_panel():
+    return {**dict.fromkeys(PANEL_FIELDS, ''), 'point_list_id': None}
+
+
+def inspection_panels(inspection, point_lists):
+    """Project legacy lists into slots without changing source records on read."""
+    panels = json.loads(inspection.panels_json or '[]')
+    lists = {item.id: item for item in point_lists}
+    linked = set()
+    for panel in panels:
+        ident = panel.get('point_list_id')
+        if ident in lists:
+            panel['category'] = lists[ident].category
+            linked.add(ident)
+        else:
+            panel['point_list_id'] = None
+    for item in point_lists:
+        if item.id not in linked:
+            panels.append({**empty_panel(), 'category': item.category, 'point_list_id': item.id})
+    return panels or [empty_panel()]

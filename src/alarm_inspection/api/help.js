@@ -63,12 +63,14 @@
     submit.onclick=async()=>{submit.disabled=true;try{await save(field,{...h,body:body.value,enabled:active.checked});d.close();await loadAdmin();}catch(e){message.textContent=e.message;}finally{submit.disabled=false;}};
     content.append(activeLabel,label,uploadLabel,media,message,submit);
   }
-  async function loadAdmin() {
+  async function loadAdmin(sectionFilter = null) {
+    const panel = sectionFilter === 'points' ? document.getElementById('admin-panel-points') : document.getElementById('admin-panel-help');
     panel.replaceChildren(el('p','Loading help settings…'));
     try {
-      const data=await api('/api/admin/help');panel.replaceChildren(el('h2','Help Administration'));
+      const data=await api('/api/admin/help');panel.replaceChildren(el('h2',sectionFilter === 'points' ? 'Points' : 'Help Administration'));
       panel.append(el('p','Activate a question-mark button beside any field. Configure instructions, pictures, and a video.'));
       for(const [section,title] of [['store_data','Store Data'],['nfpa72','NFPA 72'],['compliance','Compliance'],['points','Points Lists & Events']]) {
+        if (sectionFilter && section !== sectionFilter) continue;
         const group=el('details');group.open=true;group.append(el('summary',title));
         for(const field of data.fields.filter(f=>f.section===section)) {
           const row=el('div');row.className='help-admin-row';const label=el('label',field.text+(field.active===false?' (inactive)':''));const check=el('input');check.type='checkbox';check.checked=field.help.enabled;check.setAttribute('aria-label',`Activate help: ${field.text}`);label.prepend(check);
@@ -79,7 +81,8 @@
       }
     } catch(e) {panel.replaceChildren(el('p',e.message));}
   }
-  document.getElementById('admin-tab-help').addEventListener('click',loadAdmin);
+  document.getElementById('admin-tab-help').addEventListener('click',()=>loadAdmin());
+  document.getElementById('admin-tab-points').addEventListener('click',()=>loadAdmin('points'));
   let scheduled=false;
   new MutationObserver(()=>{if(!scheduled){scheduled=true;requestAnimationFrame(()=>{scheduled=false;decorate();});}}).observe(document.getElementById('inspection-screen'),{childList:true,subtree:true});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});

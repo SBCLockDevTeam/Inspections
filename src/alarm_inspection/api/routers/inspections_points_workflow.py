@@ -11,6 +11,8 @@ from pydantic import BaseModel, StrictBool, StrictStr
 from alarm_inspection.api.audit import record_decision
 from alarm_inspection.api.common import as_bool, ensure_inspection_upload_dir, format_event_date, parse_saved_timestamp
 from alarm_inspection.domain.points import normalize_point
+from alarm_inspection.domain.panels import inspection_panels, empty_panel
+from alarm_inspection.api.routers.inspection_panels import active_lists
 from alarm_inspection.api.panel_types import resolve_panel_type
 from alarm_inspection.storage import (
     Inspection,
@@ -40,7 +42,7 @@ def register_point_workflow_routes(router, store) -> None:
     def change_panel_category(inspection_id: str, point_list_id: str,
                               request: Request, payload: PanelCategoryUpdate) -> dict:
         with store.begin() as session:
-            inspection = session.get(Inspection, inspection_id)
+            inspection = session.query(Inspection).filter_by(id=inspection_id).with_for_update().first()
             panel = session.query(PointList).filter_by(
                 id=point_list_id, inspection_id=inspection_id, deleted_at=None,
             ).with_for_update().first()
@@ -64,7 +66,7 @@ def register_point_workflow_routes(router, store) -> None:
         if not payload.confirmed:
             raise HTTPException(status_code=400, detail="Confirm row deletion first.")
         with store.begin() as session:
-            inspection = session.get(Inspection, inspection_id)
+            inspection = session.query(Inspection).filter_by(id=inspection_id).with_for_update().first()
             panel = session.query(PointList).filter_by(
                 id=point_list_id, inspection_id=inspection_id, deleted_at=None,
             ).with_for_update().first()
@@ -101,7 +103,9 @@ def register_point_workflow_routes(router, store) -> None:
     @router.post("/{inspection_id}/point-lists")
     async def add_point_list_to_inspection(
         inspection_id: str,
+        request: Request,
         point_list_category: str = Form(...),
+        panel_number: int | None = Form(default=None),
         points_file: UploadFile = File(...),
         point_decisions: str = Form("[]"),
     ) -> dict:
@@ -127,9 +131,25 @@ def register_point_workflow_routes(router, store) -> None:
             return {"error": "Uploaded Points List file was empty."}
 
         with store.begin() as session:
-            inspection = session.get(Inspection, inspection_id)
-            if inspection is None:
-                return {"error": "inspection not found"}
+            inspection = session.query(Inspection).filter_by(id=inspection_id).with_for_update().first()
+            if inspection is None or inspection.status == 'deleted':
+                raise HTTPException(404, 'Inspection not found.')
+            panels = inspection_panels(inspection, active_lists(session, inspection_id))
+            if panel_number is None:
+                # Compatibility with older clients: allocate only an unused slot.
+                slot = next((i for i, panel in enumerate(panels) if not panel['point_list_id']), len(panels))
+                if slot == len(panels):
+                    if len(panels) >= 4:
+                        raise HTTPException(409, 'All four panels already have a Points List.')
+                    panels.append(empty_panel())
+            else:
+                slot = panel_number - 1
+                if not 0 <= slot < len(panels) or slot >= 4:
+                    raise HTTPException(422, 'Choose a configured panel from the Panel tab.')
+                if panels[slot]['point_list_id']:
+                    raise HTTPException(409, 'This panel already has a Points List. Accepted data cannot be replaced.')
+                if panels[slot]['category'] != point_list_category:
+                    raise HTTPException(409, 'The panel Type changed. Review the upload again with its current Type.')
 
             try:
                 point_list_category = resolve_panel_type(session, point_list_category)
@@ -137,7 +157,7 @@ def register_point_workflow_routes(router, store) -> None:
                 return {"error": str(exc)}
             target_dir = ensure_inspection_upload_dir(inspection_id)
             stamped = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
-            stored_name = f"{stamped}-{filename}"
+            stored_name = f"{stamped}-{uuid4()}-{filename}"
             destination = target_dir / stored_name
             destination.write_bytes(content)
 
@@ -152,6 +172,11 @@ def register_point_workflow_routes(router, store) -> None:
             )
 
             point_list_id = str(uuid4())
+            panels[slot]['point_list_id'] = point_list_id
+            panels[slot]['category'] = point_list_category
+            inspection.panels_json = json.dumps(panels)
+            record_decision(session, request, inspection_id, point_list_id, 'panel_points_uploaded',
+                            {'panel_number': slot + 1, 'filename': stored_name, 'category': point_list_category})
             now = datetime.now(timezone.utc)
             session.add(
                 PointList(
@@ -190,6 +215,9 @@ def register_point_workflow_routes(router, store) -> None:
     @router.delete("/{inspection_id}/point-lists/{point_list_id}")
     def delete_point_list_from_inspection(inspection_id: str, point_list_id: str, request: Request) -> dict:
         with store.begin() as session:
+            inspection = session.query(Inspection).filter_by(id=inspection_id).with_for_update().first()
+            if inspection is None or inspection.status == "deleted":
+                raise HTTPException(404, "Inspection not found.")
             point_list = session.query(PointList).filter(
                 PointList.inspection_id == inspection_id, PointList.id == point_list_id,
                 PointList.deleted_at.is_(None),
@@ -218,7 +246,7 @@ def register_point_workflow_routes(router, store) -> None:
         if raw_timestamp and timestamp is None:
             raise HTTPException(status_code=400, detail="Invalid test timestamp.")
         with store.begin() as session:
-            inspection = session.get(Inspection, inspection_id)
+            inspection = session.query(Inspection).filter_by(id=inspection_id).with_for_update().first()
             panel = session.query(PointList).filter_by(
                 id=point_list_id, inspection_id=inspection_id, deleted_at=None,
             ).with_for_update().first()

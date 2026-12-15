@@ -40,10 +40,11 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                     await playwright.expect(page.locator('#home-screen')).to_be_visible()
                 response = await a.request.post(base+'/api/inspections/blank', data={'store_number':'TYPED','address':'Test','city':'Norfolk','state':'VA','start_date':'2026-10-01','completion_date':'2026-10-02'})
                 inspection_id = (await response.json())['id']
-                await a.locator('#avatar-button').click(button='right'); await a.click('#avatar-menu-option-admin'); await a.click('#admin-tab-inspection-tasks')
-                await playwright.expect(a.locator('#admin-tab-inspection-tasks')).to_have_text('Data Sections')
+                await a.locator('#avatar-button').click(button='right'); await a.click('#avatar-menu-option-admin'); await a.click('#admin-tab-compliance')
+                await playwright.expect(a.locator('#admin-tab-compliance')).to_have_text('Compliance')
                 for label, kind in [('Restore system','checkbox'),('Panel serial','textbox'),('Condition','dropdown'),('Store contact','textbox')]:
                     section = 'nfpa72' if label=='Panel serial' else 'store_data' if label=='Store contact' else 'compliance'
+                    await a.click('#admin-tab-' + {'store_data':'store-data', 'nfpa72':'nfpa72', 'compliance':'compliance'}[section])
                     group = a.locator(f'.admin-data-section[data-section="{section}"]')
                     await group.locator('.add-data-task').click()
                     draft = group.locator('tbody tr').last
@@ -124,7 +125,7 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                     await asyncio.sleep(0.4)
                     await route.continue_()
                 await a.route('**/api/admin/inspection-tasks', delayed_tasks)
-                await a.click('#admin-tab-inspection-tasks')
+                await a.click('#admin-tab-compliance')
                 await playwright.expect(a.locator('#inspection-tasks-message')).to_contain_text('Loading inspection tasks...')
                 row = a.locator(f'tr[data-task-id="{ids["Condition"]}"]')
                 await row.locator('.move-task-choice-up').last.click()
@@ -139,7 +140,7 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                     assert answer.value == 'Ready' and json.loads(answer.options_json) == ['Ready','Needs repair']
                 # Persisted order survives reopening administration.
                 await a.click('#back-home-from-admin')
-                await a.locator('#avatar-button').click(button='right'); await a.click('#avatar-menu-option-admin'); await a.click('#admin-tab-inspection-tasks')
+                await a.locator('#avatar-button').click(button='right'); await a.click('#avatar-menu-option-admin'); await a.click('#admin-tab-compliance')
                 await playwright.expect(row.locator('.task-option-input').first).to_have_value('Needs repair')
                 await row.locator('.remove-task-choice').last.click(); await row.locator('.add-task-choice').click(); await row.locator('.task-option-input').last.fill('Not tested')
                 await row.locator('.save-data-task').click()
@@ -184,10 +185,11 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 await page.goto(base); await page.fill('#login-email', 'john.porter@securitybuildingcontrols.com'); await page.fill('#login-password', 'TestBootstrapPassword42!')
                 await page.locator('#login-form button').click(); await playwright.expect(page.locator('#home-screen')).to_be_visible()
                 inspection = (await (await page.request.post(base+'/api/inspections/blank', data={'store_number':'DEFAULTS','address':'Test','city':'Norfolk','state':'VA','start_date':'2026-10-01','completion_date':'2026-10-02'})).json())['id']
-                await page.locator('#avatar-button').click(button='right'); await page.click('#avatar-menu-option-admin'); await page.click('#admin-tab-inspection-tasks')
+                await page.locator('#avatar-button').click(button='right'); await page.click('#avatar-menu-option-admin'); await page.click('#admin-tab-compliance')
                 assert await page.locator('.admin-data-section > summary > span').all_text_contents() == ['Store Data','NFPA 72','Compliance']
+                await page.click('#admin-tab-store-data')
                 native = page.locator('.admin-data-section[data-section="store_data"]')
-                await playwright.expect(native.locator('tbody tr[data-task-id]')).to_have_count(9)
+                await playwright.expect(native.locator('tbody tr[data-task-id]')).to_have_count(11)
                 inspector = native.locator('tr[data-task-id="builtin:inspector_name"]')
                 await inspector.locator('.admin-task-text').fill('Lead Inspector')
                 await inspector.locator('.admin-task-default').fill('Office technician')
@@ -201,6 +203,7 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 await playwright.expect(native.locator('tr[data-task-id="builtin:start_date"] .admin-task-default')).to_have_attribute('type','date')
 
                 assert await page.locator('#inspection-task-section,.admin-task-order').count() == 0
+                await page.click('#admin-tab-nfpa72')
                 group = page.locator('.admin-data-section[data-section="nfpa72"]')
                 await group.locator('summary').click(); assert not await group.get_attribute('open')
                 # Add in a collapsed heading opens the section and appends an editable row.
@@ -256,6 +259,7 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 await playwright.expect(page.locator('#inspection-tasks-message')).to_have_text('Task updated.')
                 await page.locator('#show-inactive-tasks').uncheck(); await playwright.expect(second).to_be_visible()
                 # A textbox has a free-text default, placed in the correct section.
+                await page.click('#admin-tab-store-data')
                 store_group = page.locator('.admin-data-section[data-section="store_data"]')
                 await store_group.locator('.add-data-task').click(); store_draft = store_group.locator('tbody tr').last
                 await store_draft.locator('.admin-task-text').fill('Store contact'); await store_draft.locator('.admin-task-type').select_option('textbox')

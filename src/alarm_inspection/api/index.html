@@ -1126,6 +1126,18 @@ button.inspection-menu-option {
 .help-admin-row label { flex: 1; min-width: 180px; margin: 0; }
 .help-admin-row button { width: auto; min-height: 44px; }
 #admin-panel-help summary { padding: 14px; font-weight: bold; }
+
+#panel-section details { border: 1px solid var(--border); border-radius: 8px; margin: 12px 0; padding: 12px; }
+#panel-section summary { cursor: pointer; min-height: 44px; font-weight: 600; text-align: left; }
+.panel-equipment-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.panel-equipment-fields .form-field { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.panel-equipment-fields input, .panel-equipment-fields select { width: 100%; min-height: 44px; }
+.panel-points-status { overflow-wrap: anywhere; }
+.admin-tabs { border-bottom: 1px solid var(--border); gap: 0; padding-bottom: 0; }
+.admin-tabs button { margin: 0 0 -1px; border: 1px solid transparent; border-top: 3px solid transparent; border-radius: 8px 8px 0 0; box-shadow: none; }
+.admin-tabs button[aria-selected="true"] { background: white; color: var(--primary-strong); border-color: var(--border); border-top-color: var(--primary); border-bottom-color: white; }
+.admin-tabs button[aria-selected="false"] { background: transparent; }
+@media(max-width: 600px) { .panel-equipment-fields { grid-template-columns: 1fr; } }
 </style></head>
 <body><div class="page-header"><h1>Inspections</h1><div id="user-bar" class="hidden"><span id="active-user-label"></span><span id="live-sync-status" role="status" style="font-size:0.8rem;color:var(--muted)">Live updates on</span><div id="avatar-wrap"><button type="button" id="avatar-button" class="secondary" title="Account menu">JP</button><div id="avatar-menu" class="hidden"><div id="avatar-menu-option-admin" class="avatar-menu-option hidden" role="menuitem" tabindex="0">Administration</div><div id="avatar-menu-option-logout" class="avatar-menu-option" role="menuitem" tabindex="0">Logout</div></div></div></div></div>
 
@@ -1175,12 +1187,19 @@ button.inspection-menu-option {
 <div class="nav"><button type="button" id="back-home-from-admin" class="secondary">Back to Home</button></div>
 <h2>Administration</h2>
 <div class="admin-tabs" role="tablist" aria-label="Administrative tasks">
-<button type="button" id="admin-tab-users" role="tab" aria-controls="admin-panel-users" aria-selected="true">Users</button>
-<button type="button" id="admin-tab-panel-types" role="tab" aria-controls="admin-panel-panel-types" aria-selected="false" tabindex="-1">Panel Types</button>
+<button type="button" id="admin-tab-points" role="tab" aria-controls="admin-panel-points" aria-selected="false" tabindex="-1">Points</button>
+<button type="button" id="admin-tab-panel-types" role="tab" aria-controls="admin-panel-panel-types" aria-selected="false" tabindex="-1">Panel</button>
+<button type="button" id="admin-tab-store-data" role="tab" aria-controls="admin-panel-store-data" aria-selected="false" tabindex="-1">Store Data</button>
+<button type="button" id="admin-tab-nfpa72" role="tab" aria-controls="admin-panel-nfpa72" aria-selected="false" tabindex="-1">NFPA 72</button>
+<button type="button" id="admin-tab-compliance" role="tab" aria-controls="admin-panel-compliance" aria-selected="false" tabindex="-1">Compliance</button>
+<button type="button" id="admin-tab-users" role="tab" aria-controls="admin-panel-users" aria-selected="false" tabindex="-1">Users</button>
 <button type="button" id="admin-tab-integrations" role="tab" aria-controls="admin-panel-integrations" aria-selected="false" tabindex="-1">PDF Templates</button>
 <button type="button" id="admin-tab-help" role="tab" aria-controls="admin-panel-help" aria-selected="false" tabindex="-1">Help Administration</button>
-<button type="button" id="admin-tab-inspection-tasks" role="tab" aria-controls="admin-panel-inspection-tasks" aria-selected="false" tabindex="-1">Data Sections</button>
 </div>
+<div id="admin-panel-points" role="tabpanel" aria-labelledby="admin-tab-points" class="hidden"></div>
+<div id="admin-panel-store-data" role="tabpanel" aria-labelledby="admin-tab-store-data" class="hidden"></div>
+<div id="admin-panel-nfpa72" role="tabpanel" aria-labelledby="admin-tab-nfpa72" class="hidden"></div>
+<div id="admin-panel-compliance" role="tabpanel" aria-labelledby="admin-tab-compliance" class="hidden"></div>
 <div id="admin-panel-users" role="tabpanel" aria-labelledby="admin-tab-users">
 <div class="admin-grid">
 <div class="admin-list-header"><h3>User List</h3><button type="button" id="open-admin-add-user" class="secondary add-user-button">Add User</button></div>
@@ -1191,15 +1210,15 @@ button.inspection-menu-option {
 </div>
 <div id="admin-panel-panel-types" role="tabpanel" aria-labelledby="admin-tab-panel-types" class="hidden">
 <h3>Panel Types</h3>
-<p>Add the panel types technicians can select when uploading a Points List.</p>
+<p>Manage the Type choices in the inspection Panel tab. Each panel has Manufacturer, Model, Firmware, and one Points List.</p>
 <form id="add-panel-type-form" autocomplete="off"><div class="form-field"><label for="panel-type-name">Panel Type Name:</label><input id="panel-type-name" name="inspection_panel_type" type="text" autocomplete="off" maxlength="40" required></div><button type="submit" id="add-panel-type">Add Panel Type</button></form>
 <div id="panel-type-message" role="status"></div>
 <table class="table"><thead><tr><th>Panel Type</th></tr></thead><tbody id="panel-types-body"></tbody></table>
 </div>
 <div id="admin-panel-help" role="tabpanel" aria-labelledby="admin-tab-help" class="hidden"></div>
 <div id="admin-panel-integrations" role="tabpanel" aria-labelledby="admin-tab-integrations" class="hidden"></div>
-<div id="admin-panel-inspection-tasks" role="tabpanel" aria-labelledby="admin-tab-inspection-tasks" class="hidden">
-<h3>Data Sections</h3>
+<div id="admin-panel-inspection-tasks" role="tabpanel" aria-label="Field configuration" class="hidden">
+<h3>Fields</h3>
 <label class="show-inactive-tasks"><input id="show-inactive-tasks" type="checkbox"> Show inactive tasks</label>
 <div id="inspection-tasks-message" role="status"></div>
 <div id="inspection-tasks-body"></div>
@@ -1234,9 +1253,13 @@ button.inspection-menu-option {
 <input type="hidden" name="point_decisions" id="point-decisions" value="[]"></form><div id="message"></div></div>
 
 <div id="inspection-screen" class="card hidden">
-<div class="inspection-breadcrumb-row"><div class="inspection-breadcrumb"><a href="#" id="home-link-from-inspection" class="inspection-breadcrumb-link">Home</a></div><div class="inspection-title-row"><h2 id="inspection-name"></h2><div class="inspection-title-controls"><div class="inspection-status-field"><label for="inspection-status">Status:</label><select id="inspection-status"><option>Closed</option><option>Ready</option><option>In Progress</option><option>Return Visit Needed</option><option>Impeded</option></select></div><span id="inspection-status-message" role="status"></span><div class="inspection-reason-field"><span id="inspection-reason-label">Reason:</span><details id="inspection-reasons-menu"><summary aria-labelledby="inspection-reason-label inspection-reasons-summary"><span id="inspection-reasons-summary">None</span></summary><div id="inspection-reasons-options" role="group" aria-label="Inspection reasons"><label><input type="checkbox" value="Return with Paperwork">Return with Paperwork</label><label><input type="checkbox" value="Parts/Repairs Needed">Parts/Repairs Needed</label><label><input type="checkbox" value="Unable to Find Point(s)">Unable to Find Point(s)</label><label><input type="checkbox" value="Point Not Accessible">Point Not Accessible</label><label><input type="checkbox" value="Sr. Tech Needed">Sr. Tech Needed</label><label><input type="checkbox" value="Missing Signals">Missing Signals</label></div></details></div><span id="inspection-reasons-message" role="status"></span></div></div><div class="inspection-header-actions"><button type="button" id="save-all-inspection" class="secondary">Save</button><div id="inspection-menu-wrap" class="inspection-menu-wrap"><button type="button" id="inspection-menu-button" class="secondary" title="Inspection menu">☰</button><div id="inspection-menu" class="hidden"><button type="button" id="rename-inspection" class="inspection-menu-option hidden" role="menuitem">Rename Inspection</button><div id="inspection-menu-option-open-another" class="inspection-menu-option disabled" role="menuitem" aria-disabled="true" tabindex="-1" title="Not ready yet">Open Another Inspection (coming soon)</div><div id="inspection-menu-option-add-point-list" class="inspection-menu-option" role="menuitem" tabindex="0">Add New Points List</div><div id="inspection-menu-option-delete-point-list" class="inspection-menu-option" role="menuitem" tabindex="0">Delete Points List</div><div id="inspection-menu-option-edit-nfpa" class="inspection-menu-option" role="menuitem" tabindex="0">Edit NFPA PDF</div><div id="inspection-menu-option-toggle-missing" class="inspection-menu-option" role="menuitem" tabindex="0">Show Missing Points Only</div><div id="inspection-menu-option-export-pdf" class="inspection-menu-option" role="menuitem" tabindex="0">Download PDF</div><div id="inspection-menu-option-clear-dates" class="inspection-menu-option" role="menuitem" tabindex="0">Clear Signals</div><button type="button" id="delete-open-inspection" class="inspection-menu-option" role="menuitem">Delete Inspection</button></div></div></div></div>
+<div class="inspection-breadcrumb-row"><div class="inspection-breadcrumb"><a href="#" id="home-link-from-inspection" class="inspection-breadcrumb-link">Home</a></div><div class="inspection-title-row"><h2 id="inspection-name"></h2><div class="inspection-title-controls"><div class="inspection-status-field"><label for="inspection-status">Status:</label><select id="inspection-status"><option>Closed</option><option>Ready</option><option>In Progress</option><option>Return Visit Needed</option><option>Impeded</option></select></div><span id="inspection-status-message" role="status"></span><div class="inspection-reason-field"><span id="inspection-reason-label">Reason:</span><details id="inspection-reasons-menu"><summary aria-labelledby="inspection-reason-label inspection-reasons-summary"><span id="inspection-reasons-summary">None</span></summary><div id="inspection-reasons-options" role="group" aria-label="Inspection reasons"><label><input type="checkbox" value="Return with Paperwork">Return with Paperwork</label><label><input type="checkbox" value="Parts/Repairs Needed">Parts/Repairs Needed</label><label><input type="checkbox" value="Unable to Find Point(s)">Unable to Find Point(s)</label><label><input type="checkbox" value="Point Not Accessible">Point Not Accessible</label><label><input type="checkbox" value="Sr. Tech Needed">Sr. Tech Needed</label><label><input type="checkbox" value="Missing Signals">Missing Signals</label></div></details></div><span id="inspection-reasons-message" role="status"></span></div></div><div class="inspection-header-actions"><button type="button" id="save-all-inspection" class="secondary">Save</button><div id="inspection-menu-wrap" class="inspection-menu-wrap"><button type="button" id="inspection-menu-button" class="secondary" title="Inspection menu">☰</button><div id="inspection-menu" class="hidden"><button type="button" id="rename-inspection" class="inspection-menu-option hidden" role="menuitem">Rename Inspection</button><div id="inspection-menu-option-open-another" class="inspection-menu-option disabled" role="menuitem" aria-disabled="true" tabindex="-1" title="Not ready yet">Open Another Inspection (coming soon)</div><div id="inspection-menu-option-delete-point-list" class="inspection-menu-option" role="menuitem" tabindex="0">Delete Points List</div><div id="inspection-menu-option-edit-nfpa" class="inspection-menu-option" role="menuitem" tabindex="0">Edit NFPA PDF</div><div id="inspection-menu-option-toggle-missing" class="inspection-menu-option" role="menuitem" tabindex="0">Show Missing Points Only</div><div id="inspection-menu-option-export-pdf" class="inspection-menu-option" role="menuitem" tabindex="0">Download PDF</div><div id="inspection-menu-option-clear-dates" class="inspection-menu-option" role="menuitem" tabindex="0">Clear Signals</div><button type="button" id="delete-open-inspection" class="inspection-menu-option" role="menuitem">Delete Inspection</button></div></div></div></div>
 
-<div id="inspection-tabs" role="tablist" aria-label="Inspection sections"><button type="button" id="inspection-tab-points" role="tab" aria-controls="points-events-section" aria-selected="true" tabindex="0">Points</button><button type="button" id="inspection-tab-store-data" role="tab" aria-controls="store-data-section" aria-selected="false" tabindex="-1">Store Data</button><button type="button" id="inspection-tab-nfpa72" role="tab" aria-controls="export-form-details-section" aria-selected="false" tabindex="-1">NFPA 72</button><button type="button" id="inspection-tab-compliance" role="tab" aria-controls="checklist-section" aria-selected="false" tabindex="-1">Compliance</button></div>
+<div id="inspection-tabs" role="tablist" aria-label="Inspection sections"><button type="button" id="inspection-tab-points" role="tab" aria-controls="points-events-section" aria-selected="true" tabindex="0">Points</button><button type="button" id="inspection-tab-panel" role="tab" aria-controls="panel-section" aria-selected="false" tabindex="-1">Panel</button><button type="button" id="inspection-tab-store-data" role="tab" aria-controls="store-data-section" aria-selected="false" tabindex="-1">Store Data</button><button type="button" id="inspection-tab-nfpa72" role="tab" aria-controls="export-form-details-section" aria-selected="false" tabindex="-1">NFPA 72</button><button type="button" id="inspection-tab-compliance" role="tab" aria-controls="checklist-section" aria-selected="false" tabindex="-1">Compliance</button></div>
+<section id="panel-section" class="inspection-section inspection-tab-panel" role="tabpanel" aria-labelledby="inspection-tab-panel" hidden><h3 class="inspection-panel-heading">Panel</h3><div class="inspection-section-body">
+<div class="form-field"><label for="inspection-panel-count">Number of panels in store:</label><select id="inspection-panel-count"><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
+<div id="inspection-panels"></div><p id="panel-message" role="status" aria-live="polite"></p><button type="button" id="reload-panels" class="secondary">Reload Panels</button>
+</div></section>
 <div id="inspection-checklist">
 <section id="store-data-section" class="inspection-section inspection-tab-panel" role="tabpanel" aria-labelledby="inspection-tab-store-data" hidden><h3 class="inspection-panel-heading">Store Data <span id="store-data-progress"></span></h3><div class="inspection-section-body">
 <div id="store-data-fields" class="inspection-details inspection-data-grid">
@@ -1257,7 +1280,7 @@ button.inspection-menu-option {
 <section id="checklist-section" class="inspection-section inspection-tab-panel" role="tabpanel" aria-labelledby="inspection-tab-compliance" hidden><h3 class="inspection-panel-heading">Compliance <span id="checklist-progress"></span></h3><div class="inspection-section-body">
 <div id="compliance-fields" class="inspection-details inspection-data-grid"></div><button type="button" id="refresh-checklist" class="secondary">Refresh Compliance</button>
 </div></section></div>
-<section id="points-events-section" class="inspection-section inspection-tab-panel" role="tabpanel" aria-labelledby="inspection-tab-points"><h3 class="inspection-panel-heading">Points Lists &amp; Events</h3><div class="inspection-section-body">
+<section id="points-events-section" class="inspection-section inspection-tab-panel" role="tabpanel" aria-labelledby="inspection-tab-points"><h3 class="inspection-panel-heading">Points Lists &amp; Events</h3><div class="inspection-section-body"><p id="points-panel-hint">Upload each panel’s Points List from the Panel tab.</p><button type="button" id="configure-panels" class="secondary">Configure Panels</button>
 <div class="inspection-actions-row">
   <div class="compact-field points-list-picker">
     <div class="form-field"><label for="inspection-point-list-selector" data-help-field="points:category">Points List:</label><select id="inspection-point-list-selector"></select><button type="button" id="change-panel-type" class="secondary" disabled>Change Type</button></div>

@@ -153,6 +153,8 @@ def create_router(store) -> APIRouter:
         state = normalize_state(state)
         if not city or not state:
             return {"error": "City and a valid two-letter state abbreviation are required."}
+        if len(points_files) > 4:
+            raise HTTPException(422, "An inspection supports up to four panels.")
         if len(point_list_categories) != len(points_files):
             return {"error": "Each Points List must have a matching panel type."}
         try:
@@ -314,7 +316,7 @@ def create_router(store) -> APIRouter:
             point_lists = (
                 session.query(PointList)
                 .filter(PointList.inspection_id == inspection_id, PointList.deleted_at.is_(None))
-                .order_by(PointList.accepted_at.asc(), PointList.filename.asc())
+                .order_by(PointList.accepted_at.asc(), PointList.filename.asc(), PointList.id.asc())
                 .all()
             )
             if point_list_id and not any(item.id == point_list_id for item in point_lists):
@@ -333,6 +335,8 @@ def create_router(store) -> APIRouter:
                 .all()
             )
 
+            from alarm_inspection.domain.panels import inspection_panels
+            panels = inspection_panels(inspection, point_lists)
             selected_kind = event_history_kind(selected_point_list_id)
             event_history_files = (
                 session.query(SourceFile)
@@ -388,6 +392,7 @@ def create_router(store) -> APIRouter:
                 "point_lists": [
                     {"id": item.id, "category": item.category, "filename": item.filename} for item in point_lists
                 ],
+                "panels": panels,
                 "selected_point_list_id": selected_point_list_id,
                 "event_history_files": [file.filename for file in event_history_files],
             }
@@ -539,6 +544,8 @@ def create_router(store) -> APIRouter:
                 "reasons": json.loads(inspection.reasons_json),
             }
 
+    from alarm_inspection.api.routers.inspection_panels import register_panel_routes
+    register_panel_routes(router, store)
     register_point_workflow_routes(router, store)
     register_event_routes(router, store)
     register_export_routes(router, store)
