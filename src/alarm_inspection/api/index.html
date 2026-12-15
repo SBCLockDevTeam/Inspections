@@ -1137,6 +1137,7 @@ button.inspection-menu-option {
 .admin-tabs button { margin: 0 0 -1px; border: 1px solid transparent; border-top: 3px solid transparent; border-radius: 8px 8px 0 0; box-shadow: none; }
 .admin-tabs button[aria-selected="true"] { background: white; color: var(--primary-strong); border-color: var(--border); border-top-color: var(--primary); border-bottom-color: white; }
 .admin-tabs button[aria-selected="false"] { background: transparent; }
+#nfpa-form-editor { border: 0; padding: 0; margin: 0; min-width: 0; }
 #nfpa-form-sections > details { border: 1px solid var(--border); border-radius: 8px; margin: 12px 0; padding: 12px; }
 #nfpa-form-sections > details > summary { cursor: pointer; min-height: 36px; font-weight: 600; text-align: left; }
 .panel-nfpa-choice { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
@@ -1285,7 +1286,7 @@ body button:not(.pdf-target) { flex-grow: 0; justify-self: start; align-self: fl
 <select id="nfpa-form-selector" hidden aria-hidden="true" tabindex="-1"></select>
 <p id="nfpa-empty-message">Select Add NFPA 72 for a panel on the Panel tab to add its data collection section.</p>
 <div id="nfpa-form-sections"></div>
-<div id="nfpa-form-editor" hidden><div id="nfpa72-fields" class="inspection-details inspection-data-grid"></div><button type="button" id="refresh-nfpa72" class="secondary">Refresh NFPA 72</button></div>
+<fieldset id="nfpa-form-editor" hidden aria-label="NFPA 72 fields"><div id="nfpa72-fields" class="inspection-details inspection-data-grid"></div><button type="button" id="refresh-nfpa72" class="secondary">Refresh NFPA 72</button></fieldset>
 </div></section>
 <section id="checklist-section" class="inspection-section inspection-tab-panel" role="tabpanel" aria-labelledby="inspection-tab-compliance" hidden><h3 class="inspection-panel-heading">Compliance <span id="checklist-progress"></span></h3><div class="inspection-section-body">
 <div id="compliance-fields" class="inspection-details inspection-data-grid"></div><button type="button" id="refresh-checklist" class="secondary">Refresh Compliance</button>

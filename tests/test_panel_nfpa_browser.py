@@ -40,7 +40,7 @@ def test_panel_nfpa_sections_and_compact_controls(category_browser_app):
                 await control.fill('Panel A'); await control.press('Tab')
                 await playwright.expect(page.locator('#checklist-message')).to_contain_text('saved')
                 await page.locator('#nfpa-form-sections summary').nth(1).click()
-                await playwright.expect(control).to_have_value('')
+                # Immediate typing must wait for the new form instead of editing the old one.
                 await control.fill('Panel B'); await control.press('Tab')
                 await playwright.expect(page.locator('#checklist-message')).to_contain_text('saved')
                 await page.locator('#nfpa-form-sections summary').nth(0).click()
@@ -59,6 +59,13 @@ def test_panel_nfpa_sections_and_compact_controls(category_browser_app):
                 await playwright.expect(control).to_have_value('Panel A')
                 await page.reload();await page.locator(f'a[data-inspection-id="{inspection}"]').click();await page.click('#inspection-tab-nfpa72')
                 await playwright.expect(control).to_have_value('Panel A')
+                await page.route('**/checklist?nfpa_form_id=*', lambda route: route.fulfill(status=503,json={'detail':'Retry loading this section.'}))
+                await page.locator('#nfpa-form-sections summary').nth(1).click()
+                await playwright.expect(page.locator('#checklist-message')).to_contain_text('Retry loading this section.')
+                await playwright.expect(control).to_have_count(0)
+                await page.unroute('**/checklist?nfpa_form_id=*')
+                await page.click('#refresh-nfpa72')
+                await playwright.expect(control).to_have_value('Panel B')
                 for width in (390,1280):
                     await page.set_viewport_size({'width':width,'height':900})
                     for tab in ('points','panel','store-data','nfpa72','compliance'):

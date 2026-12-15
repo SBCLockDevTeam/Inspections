@@ -205,15 +205,16 @@
         event.preventDefault();
         if (nfpaSwitching) return;
         if (form.id === selectedNfpaForm) {nfpaExpanded = !section.open; section.open = nfpaExpanded; return;}
-        nfpaSwitching = true;
+        nfpaSwitching = true; nfpaEditor.disabled = true;
         try {
           await Promise.all([...checklistSaves]);
           if (hasDraft(nfpaEditor) || window.PdfIntegrations?.hasPendingFormSaves?.()) {checklistMessage.textContent = 'Save current edits before changing NFPA 72 sections.'; return;}
+          document.getElementById('nfpa72-fields').replaceChildren();
           selectedNfpaForm = form.id; nfpaSelect.value = form.id; nfpaExpanded = true; mutationVersion++;
           document.dispatchEvent(new Event('nfpa-form-changed'));
           await loadInspectionChecklist(currentInspectionId);
           renderNfpaSections();
-        } finally {nfpaSwitching = false;}
+        } finally {nfpaSwitching = false; nfpaEditor.disabled = false;}
       });
       nfpaSections.append(section);
     }
@@ -236,9 +237,11 @@
     nfpaSelect.value = selectedNfpaForm;
     renderNfpaSections();
     if (previous !== selectedNfpaForm) {
+      document.getElementById('nfpa72-fields').replaceChildren();
+      nfpaEditor.disabled = true;
       mutationVersion++;
       document.dispatchEvent(new Event('nfpa-form-changed'));
-      await loadInspectionChecklist(id);
+      try { await loadInspectionChecklist(id); } finally {nfpaEditor.disabled = false;}
     }
   }
   let inspectionPoints = [];
