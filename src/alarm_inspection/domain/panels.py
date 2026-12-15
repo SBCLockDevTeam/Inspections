@@ -26,3 +26,22 @@ def inspection_panels(inspection, point_lists):
         if item.id not in linked:
             panels.append({**empty_panel(), 'category': item.category, 'point_list_id': item.id})
     return panels or [empty_panel()]
+
+
+def equipment_field(task):
+    """Recognize the retired NFPA equipment inputs without altering their history."""
+    if task.section != 'nfpa72':
+        return None
+    name = ' '.join(task.text.casefold().split()).rstrip(':')
+    return {'panel model': 'model', 'model': 'model', 'firmware': 'firmware',
+            'firmware version': 'firmware', 'panel firmware': 'firmware',
+            'panel firmware version': 'firmware'}.get(name)
+
+
+def equipment_value(inspection, form_id, task):
+    field = equipment_field(task)
+    if field and form_id:
+        for panel in json.loads(inspection.panels_json or '[]'):
+            if panel.get('nfpa_form_id') == form_id:
+                return field, panel.get(field, '')
+    return field, None

@@ -76,7 +76,7 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                 assert await b.locator('#inspection-store-number').input_value()=='TYPED'
                 await b.locator('#inspection-address').fill('Private native address')
                 assert (await b.request.post(base+'/api/admin/inspection-tasks',data={'text':'New shared field','input_type':'textbox','section':'nfpa72'})).status==201
-                await b.click('#inspection-tab-nfpa72');await b.locator('#refresh-nfpa72').click()
+                await b.click('#inspection-tab-nfpa72');await playwright.expect(b.locator('#nfpa72-fields')).to_contain_text('New shared field', timeout=12000)
                 await playwright.expect(b.locator('#inspection-address')).to_have_value('Private native address')
                 await b.click('#inspection-tab-store-data');await b.locator('#inspection-address').fill('Test')
 

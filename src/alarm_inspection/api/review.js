@@ -212,6 +212,7 @@
           document.getElementById('nfpa72-fields').replaceChildren();
           selectedNfpaForm = form.id; nfpaSelect.value = form.id; nfpaExpanded = true; mutationVersion++;
           document.dispatchEvent(new Event('nfpa-form-changed'));
+          liveSnapshots.delete(checklistUrl(currentInspectionId));
           await loadInspectionChecklist(currentInspectionId);
           renderNfpaSections();
         } finally {nfpaSwitching = false; nfpaEditor.disabled = false;}
@@ -241,6 +242,7 @@
       nfpaEditor.disabled = true;
       mutationVersion++;
       document.dispatchEvent(new Event('nfpa-form-changed'));
+      liveSnapshots.delete(checklistUrl(id));
       try { await loadInspectionChecklist(id); } finally {nfpaEditor.disabled = false;}
     }
   }
@@ -978,6 +980,7 @@
       for (const container of Object.values(fieldContainers)) container.querySelectorAll(':scope > [data-custom-field]').forEach(row => row.remove());
       applyNativeFieldDefinitions(result.builtin_fields);
       for (const task of result.tasks) {
+        if (task.panel_field) continue;
         const checkbox = task.input_type === 'checkbox';
         const row = document.createElement('div'); row.className = checkbox ? 'inspection-task-row' : 'form-field inspection-task-value';
         if (task.default_applied) row.title = 'Using the configured default. Saving an answer overrides it for this inspection.';
@@ -1080,7 +1083,7 @@
     }
   }
 
-  for (const buttonId of ['refresh-checklist','refresh-nfpa72']) document.getElementById(buttonId)?.addEventListener('click', async () => {
+  for (const buttonId of ['refresh-checklist']) document.getElementById(buttonId)?.addEventListener('click', async () => {
     if (!currentInspectionId) return;
     await Promise.all([...checklistSaves]);
     if (hasDraft(checklistContainer)) { checklistMessage.textContent = 'Save the edited checklist value before refreshing.'; return; }
@@ -1594,7 +1597,7 @@
     modal.classList.remove('open');
     await openInspection(currentInspectionId, result.point_list_id || null);
     uploadPanelTarget = null;
-    activateInspectionTab('points-events-section');
+    activateInspectionTab('panel-section');
     resetCreateForm();
     showScreen('inspection');
     inspectionMessage.textContent = `Points List added: ${formatPointListLabel({ category, filename: result.filename || 'uploaded file' })}.`;
@@ -2310,7 +2313,7 @@
     if (selectedPointListId) {
       inspectionPointListSelector.value = selectedPointListId;
     }
-    inspectionPointListSelector.disabled = (pointLists || []).length < 2;
+    inspectionPointListSelector.disabled = (pointLists || []).length === 0;
   }
 
   function asDateInputValue(rawValue) {

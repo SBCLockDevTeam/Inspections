@@ -1,5 +1,10 @@
 # Decision Log
 
+## December 15, 2026 — Remove duplicate NFPA equipment entry and return upload review to Panel
+
+Model and Firmware are entered on Panel only. Hide the corresponding NFPA task inputs, reject duplicate writes, retain their existing task IDs/history, and resolve linked NFPA/PDF values from saved panel equipment. Preserve legacy unlinked answers. Remove Refresh NFPA 72; invalidate failed-load snapshots so polling recovers automatically. Return accepted Points List uploads to Panel and keep the Points selector enabled for a single uploaded list.
+
+
 ## December 15, 2026 — Compact buttons and panel-scoped NFPA 72
 
 Prohibit full-width action buttons application-wide and record the lasting rule in AGENTS.md. Use the Store Data grid for Panel fields; remove Points Change Type. Save Type selections directly through panel settings. Add an autosaved Add NFPA 72 checkbox per panel. Store a stable form link in the panel configuration; unchecking hides the section but retains answers. Render an accordion under NFPA 72 with independent form identities and preserve legacy forms. Continue local Docker review before production deployment.

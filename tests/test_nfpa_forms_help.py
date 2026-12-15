@@ -10,7 +10,7 @@ from alarm_inspection.api.security import password_record
 def test_named_forms_keep_answers_and_type_mapping(task_app):
     client, store = task_app
     ident = make_inspection(client)
-    task = add_task(client, 'Panel model', section='nfpa72', input_type='textbox')
+    task = add_task(client, 'Service reference', section='nfpa72', input_type='textbox')
     shared = add_task(client, 'Shared compliance', input_type='textbox')
     base = f'/api/inspections/{ident}'
     assert client.patch(f'{base}/checklist/{task["id"]}', json={'value':'Original'}).status_code == 200
@@ -24,7 +24,7 @@ def test_named_forms_keep_answers_and_type_mapping(task_app):
     assert client.patch(f'{base}/checklist/{task["id"]}'+suffix, json={'value':'Second'}).status_code == 200
     assert client.patch(f'{base}/checklist/{shared["id"]}'+suffix, json={'value':'Shared'}).status_code == 200
     rows = client.get(base+'/checklist').json()['tasks']
-    assert {r['text']:r['value'] for r in rows} == {'Panel model':'Original','Shared compliance':'Shared'}
+    assert {r['text']:r['value'] for r in rows} == {'Service reference':'Original','Shared compliance':'Shared'}
     changed = client.put(base+'/nfpa-forms/original', json={'name':'Main fire panel','category':'Fire'})
     assert changed.status_code == 200
     assert client.get(base+'/nfpa-forms').json()['forms'][0]['category']=='Fire'

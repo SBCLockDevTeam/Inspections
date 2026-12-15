@@ -97,3 +97,17 @@ def test_panel_nfpa_toggle_retains_answers_and_tracks_type(task_app):
     assert client.patch(url+f'/point-lists/{linked}/category', json={'category':'Fire','expected_category':'Burglar'}).status_code == 200
     forms = client.get(url+'/nfpa-forms').json()['forms']
     assert next(f for f in forms if f['id']==first)['category'] == 'Fire'
+
+
+def test_retired_nfpa_equipment_inputs_resolve_from_panel(task_app):
+    client, _ = task_app
+    url = f'/api/inspections/{make_inspection(client)}'
+    before = client.get(url).json()['panels']
+    panels = [{**before[0], 'category':'Fire', 'model':'Current model', 'firmware':'2.0', 'nfpa72':True}]
+    form = client.put(url+'/panels',json={'expected_panels':before,'panels':panels}).json()['panels'][0]['nfpa_form_id']
+    for label, key, value in [('Panel Model','model','Current model'),('Firmware version','firmware','2.0')]:
+        task = client.post('/api/admin/inspection-tasks',json={'text':label,'section':'nfpa72','input_type':'textbox'}).json()['task']
+        rows = client.get(url+f'/checklist?nfpa_form_id={form}').json()['tasks']
+        row = next(row for row in rows if row['id']==task['id'])
+        assert row['panel_field']==key and row['value']==value
+        assert client.patch(url+f'/checklist/{task["id"]}?nfpa_form_id={form}',json={'value':'Duplicate'}).status_code == 409

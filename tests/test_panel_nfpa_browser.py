@@ -19,6 +19,9 @@ def test_panel_nfpa_sections_and_compact_controls(category_browser_app):
             try:
                 await login(page,base)
                 task=(await (await page.request.post(base+'/api/admin/inspection-tasks',data={'text':'Panel serial number','section':'nfpa72','input_type':'textbox'})).json())['task']
+                retired=[]
+                for label in ('Panel Model','Firmware version'):
+                    retired.append((await (await page.request.post(base+'/api/admin/inspection-tasks',data={'text':label,'section':'nfpa72','input_type':'textbox'})).json())['task']['id'])
                 await page.locator(f'a[data-inspection-id="{inspection}"]').click()
                 assert await page.locator('#change-panel-type').count()==0
                 await page.click('#inspection-tab-nfpa72')
@@ -36,6 +39,8 @@ def test_panel_nfpa_sections_and_compact_controls(category_browser_app):
                 await page.check('#panel-2-nfpa72')
                 await playwright.expect(page.locator('#nfpa-form-sections details')).to_have_count(2)
                 await page.click('#inspection-tab-nfpa72')
+                assert await page.locator('#refresh-nfpa72').count()==0
+                for ident in retired: assert await page.locator(f'#checklist-task-{ident}').count()==0
                 control=page.locator(f'#checklist-task-{task["id"]}')
                 await control.fill('Panel A'); await control.press('Tab')
                 await playwright.expect(page.locator('#checklist-message')).to_contain_text('saved')
@@ -64,8 +69,7 @@ def test_panel_nfpa_sections_and_compact_controls(category_browser_app):
                 await playwright.expect(page.locator('#checklist-message')).to_contain_text('Retry loading this section.')
                 await playwright.expect(control).to_have_count(0)
                 await page.unroute('**/checklist?nfpa_form_id=*')
-                await page.click('#refresh-nfpa72')
-                await playwright.expect(control).to_have_value('Panel B')
+                await playwright.expect(control).to_have_value('Panel B', timeout=12000)
                 for width in (390,1280):
                     await page.set_viewport_size({'width':width,'height':900})
                     for tab in ('points','panel','store-data','nfpa72','compliance'):

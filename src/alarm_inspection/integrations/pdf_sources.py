@@ -9,6 +9,7 @@ import json
 import re
 
 from alarm_inspection.nfpa_forms import selected_form, validate_form
+from alarm_inspection.domain.panels import equipment_value
 from alarm_inspection.storage import NfpaFormDecisionLink
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -183,6 +184,12 @@ def capture_snapshot_session(session, inspection_id, integration_key, *, actor_i
             value = effective_answer(task,None)
         provenance = [SourceProvenance(source=ref,decision_id=decision.id,decided_by=decision.decided_by,
                         decided_at=decision.decided_at.replace(tzinfo=timezone.utc) if decision.decided_at.tzinfo is None else decision.decided_at)] if decision else []
+        panel_field, panel_value = equipment_value(inspection, form_id, task)
+        if panel_value is not None and task.active:
+            # Retain the mapping's stable checklist ID, but use the authoritative
+            # saved panel value instead of an obsolete duplicate answer/default.
+            kind, value, state, message, options, provenance = 'text', panel_value, None, '', [], []
+            raw = {'definition': _row(task), 'nfpa_form_id': form_id, 'panel_field': panel_field, 'value': panel_value}
         sources[canonical_json(ref)] = _source(ref,kind,value,raw,state=state,message=message,provenance=provenance)
         catalog[canonical_json(ref)] = {'label':task.text,'section':SECTION_LABELS[task.section],'options':list(CHECKBOX_CHOICES) if task.input_type=='checkbox' else options,'unit':None,'schema_sha256':checklist_schema(task)}
     if simple:

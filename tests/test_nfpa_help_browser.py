@@ -38,11 +38,11 @@ def test_mobile_help_and_independent_forms(tmp_path, monkeypatch):
                 initial=(await (await page.request.get(base+f'/api/inspections/{ident}')).json())['panels']
                 panels=[{**initial[0],'category':'Fire','nfpa72':True},{**initial[0],'category':'Gas Station'}]
                 await page.request.put(base+f'/api/inspections/{ident}/panels',data={'expected_panels':initial,'panels':panels})
-                response=await page.request.post(base+'/api/admin/inspection-tasks',data={'text':'Panel model','section':'nfpa72','input_type':'textbox'})
+                response=await page.request.post(base+'/api/admin/inspection-tasks',data={'text':'Service reference','section':'nfpa72','input_type':'textbox'})
                 task=(await response.json())['task']['id'];control=f'#checklist-task-{task}'
                 await page.locator('#avatar-button').click();await page.click('#avatar-menu-option-admin');await page.click('#admin-tab-help')
-                await playwright.expect(page.locator('#admin-panel-help')).to_contain_text('Panel model')
-                row=page.locator('.help-admin-row').filter(has_text='Panel model')
+                await playwright.expect(page.locator('#admin-panel-help')).to_contain_text('Service reference')
+                row=page.locator('.help-admin-row').filter(has_text='Service reference')
                 await row.get_by_role('button',name='Configure help').click()
                 dialog=page.locator('dialog.field-help-dialog[open]')
                 await dialog.locator('textarea').fill('Read the model from the panel label.');await dialog.locator('input[type=checkbox]').check()
@@ -66,7 +66,7 @@ def test_mobile_help_and_independent_forms(tmp_path, monkeypatch):
                 await page.click('#back-home-from-admin');await page.click('#home-menu-button'); await page.click('#refresh-inspections');await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{ident}"]').click()
                 await page.click('#inspection-tab-nfpa72');await page.fill(control,'Original panel');await page.locator(control).press('Tab')
                 await playwright.expect(page.locator('#checklist-message')).to_contain_text('saved')
-                await page.get_by_role('button',name='Help: Panel model:',exact=True).click()
+                await page.get_by_role('button',name='Help: Service reference:',exact=True).click()
                 popup=page.locator('dialog.field-help-dialog[open]')
                 await playwright.expect(popup).to_contain_text('Read the model')
                 await playwright.expect(popup.locator('img')).to_be_visible()

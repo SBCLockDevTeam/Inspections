@@ -14,6 +14,7 @@ from alarm_inspection.inspection_fields import native_fields, save_native_field,
 from alarm_inspection.domain.inspection_fields import validate_native_default
 from alarm_inspection.domain.checklist import CHECKBOX_CHOICES, effective_answer, validate_default, validate_options, validate_answer
 from alarm_inspection.domain.inspection_sections import InspectionSection
+from alarm_inspection.domain.panels import equipment_field, equipment_value
 from alarm_inspection.storage import Inspection, InspectionTask, InspectionChecklistDecision
 
 
@@ -233,14 +234,16 @@ def create_checklist_router(store):
                 task = by_id.get(decision.task_id)
                 if task and decision.nfpa_form_id == (nfpa_form_id if task.section == "nfpa72" else ""):
                     latest.setdefault(decision.task_id, decision)
+            inspection = session.get(Inspection, inspection_id)
             rows = []
             for task in tasks:
                 decision = latest.get(task.id)
                 same_type = bool(decision and decision.input_type == task.input_type)
-                value = effective_answer(task, decision)
+                panel_field, panel_value = equipment_value(inspection, nfpa_form_id, task)
+                value = panel_value if panel_value is not None else effective_answer(task, decision)
                 completed = bool(value.strip())
-                rows.append({**serialize_task(task), "completed": completed, "value": value,
-                             "default_applied": decision is None and bool(value),
+                rows.append({**serialize_task(task), "completed": completed, "value": value, "panel_field": panel_field,
+                             "default_applied": panel_value is None and decision is None and bool(value),
                              "previous_type": decision.input_type if decision and not same_type else None,
                              "removed_choice": bool(value and task.input_type == "dropdown" and value not in json.loads(task.options_json or "[]"))})
             return {"tasks": rows, "builtin_fields": native_fields(session), "completed_count": sum(row["completed"] for row in rows), "total_count": len(rows)}
@@ -257,6 +260,8 @@ def create_checklist_router(store):
                 validate_form(session, inspection_id, nfpa_form_id)
             except ValueError as exc:
                 raise HTTPException(404, str(exc)) from exc
+            if equipment_field(task):
+                raise HTTPException(409, "Maintain Model and Firmware on the Panel tab.")
             options = json.loads(task.options_json or "[]")
             try:
                 completed, value = validate_answer(task.input_type, payload.completed, payload.value, options)

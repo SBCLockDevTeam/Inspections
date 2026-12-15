@@ -303,7 +303,7 @@ button:active {
 .task-checkbox-choices { display: flex; flex: 0 0 auto; gap: 16px; }
 .task-checkbox-choices label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; cursor: pointer; }
 .inspection-task-row input[type=checkbox] { width: auto; margin: 0; flex: 0 0 auto; }
-#refresh-checklist, #refresh-nfpa72 { width: auto; }
+#refresh-checklist { width: auto; }
 #checklist-message { margin-top: 10px; }
 .inspection-task-value { margin: 10px 0; }
 .inspection-task-value label { overflow-wrap: anywhere; }
@@ -1286,7 +1286,7 @@ body button:not(.pdf-target) { flex-grow: 0; justify-self: start; align-self: fl
 <select id="nfpa-form-selector" hidden aria-hidden="true" tabindex="-1"></select>
 <p id="nfpa-empty-message">Select Add NFPA 72 for a panel on the Panel tab to add its data collection section.</p>
 <div id="nfpa-form-sections"></div>
-<fieldset id="nfpa-form-editor" hidden aria-label="NFPA 72 fields"><div id="nfpa72-fields" class="inspection-details inspection-data-grid"></div><button type="button" id="refresh-nfpa72" class="secondary">Refresh NFPA 72</button></fieldset>
+<fieldset id="nfpa-form-editor" hidden aria-label="NFPA 72 fields"><div id="nfpa72-fields" class="inspection-details inspection-data-grid"></div></fieldset>
 </div></section>
 <section id="checklist-section" class="inspection-section inspection-tab-panel" role="tabpanel" aria-labelledby="inspection-tab-compliance" hidden><h3 class="inspection-panel-heading">Compliance <span id="checklist-progress"></span></h3><div class="inspection-section-body">
 <div id="compliance-fields" class="inspection-details inspection-data-grid"></div><button type="button" id="refresh-checklist" class="secondary">Refresh Compliance</button>
