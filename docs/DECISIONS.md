@@ -1,5 +1,10 @@
 # Decision Log
 
+## December 15, 2026 — Friendly panel display names
+
+Panel display names use `Panel Type - Store Number - City` across Panel, Points, linked NFPA 72 sections and PDF panel selection. Names follow saved type/location changes. Internal identifiers and original upload filenames remain unchanged for linking and audit, but are not displayed as panel names.
+
+
 ## December 15, 2026 — Remove duplicate NFPA equipment entry and return upload review to Panel
 
 Model and Firmware are entered on Panel only. Hide the corresponding NFPA task inputs, reject duplicate writes, retain their existing task IDs/history, and resolve linked NFPA/PDF values from saved panel equipment. Preserve legacy unlinked answers. Remove Refresh NFPA 72; invalidate failed-load snapshots so polling recovers automatically. Return accepted Points List uploads to Panel and keep the Points selector enabled for a single uploaded list.

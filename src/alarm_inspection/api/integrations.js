@@ -1003,8 +1003,8 @@
     if (!record.scopes.has(form.key)) record.scopes.set(form.key,{panels:[...form.panel_ids],revision:form.scope_revision,dirty:false,saving:false});
     const scope=record.scopes.get(form.key);
     for (const panel of form.panels) {
-      const label=node('label');const checkbox=node('input',null,{type:'checkbox','data-scope-panel':panel.id,'aria-label':`${names[form.key]} panel ${panel.category} ${panel.filename}`});
-      checkbox.checked=scope.panels.includes(panel.id);label.append(checkbox,document.createTextNode(` ${panel.category}: ${panel.filename} (${panel.id})`));parent.append(label);
+      const label=node('label');const checkbox=node('input',null,{type:'checkbox','data-scope-panel':panel.id,'aria-label':`${names[form.key]} panel ${window.panelDisplayName(panel)}`});
+      checkbox.checked=scope.panels.includes(panel.id);label.append(checkbox,node('span',window.panelDisplayName(panel),{'data-panel-display-category':panel.category}));parent.append(label);
       checkbox.addEventListener('change',()=>{scope.panels=[...parent.querySelectorAll('input:checked')].map(i=>i.dataset.scopePanel);scope.dirty=true;message.textContent='Unsaved panel selection. Save scope before entering panel-specific details.';});
     }
     act(parent,'Save explicit panel scope',async()=>{

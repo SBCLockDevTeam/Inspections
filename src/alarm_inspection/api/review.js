@@ -182,6 +182,32 @@
   let renderedListIndex = null;
   let previewInputSignature = null;
   let currentInspectionId = null;
+  let panelLocation = {};
+  function panelDisplayName(panel) {
+    return [panel.category || 'Panel', panelLocation.store_number || 'Store number not set', panelLocation.city || 'City not set'].join(' - ');
+  }
+  window.panelDisplayName = panelDisplayName;
+  const nfpaDisplayName = form => form.panel_number ? panelDisplayName(form) : `${form.name}${form.category ? ' — ' + form.category : ''}`;
+  function refreshPanelLabels(inspection) {
+    panelLocation = {store_number: inspection.store_number, city: inspection.city};
+    panelsRoot.querySelectorAll('details[data-panel-index] > summary').forEach(summary => {
+      const panel = savedPanels[Number(summary.parentElement.dataset.panelIndex)];
+      if (panel) summary.textContent = panelDisplayName(panel);
+    });
+    nfpaSections.querySelectorAll('details > summary').forEach(summary => {
+      const form = nfpaForms.find(form => form.id === summary.parentElement.dataset.nfpaFormId);
+      if (form) summary.textContent = nfpaDisplayName(form);
+    });
+    for (const option of nfpaSelect.options) {
+      const form = nfpaForms.find(form => form.id === option.value);
+      if (form) option.textContent = nfpaDisplayName(form);
+    }
+    for (const option of inspectionPointListSelector.options) {
+      const panel = displayedPointLists.find(item => item.id === option.value);
+      if (panel) option.textContent = panelDisplayName(panel);
+    }
+    document.querySelectorAll('[data-panel-display-category]').forEach(node => {node.textContent = panelDisplayName({category: node.dataset.panelDisplayCategory});});
+  }
   let selectedNfpaForm = '';
   window.selectedNfpaForm = () => selectedNfpaForm;
   const checklistUrl = id => `/api/inspections/${id}/checklist${selectedNfpaForm ? "?nfpa_form_id="+encodeURIComponent(selectedNfpaForm) : ""}`;
@@ -198,7 +224,7 @@
     for (const form of nfpaForms) {
       const section = document.createElement('details'); section.dataset.nfpaFormId = form.id;
       const summary = document.createElement('summary');
-      summary.textContent = `${form.panel_number ? 'Panel ' + form.panel_number : form.name}${form.category ? ' — ' + form.category : ''}`;
+      summary.textContent = nfpaDisplayName(form);
       section.append(summary);
       if (form.id === selectedNfpaForm) {section.open = nfpaExpanded; section.append(nfpaEditor);}
       summary.addEventListener('click', async event => {
@@ -233,7 +259,7 @@
     const previous = selectedNfpaForm;
     if (nfpaFormsInspection !== id) nfpaExpanded = true;
     nfpaFormsInspection = id; nfpaForms = forms;
-    nfpaSelect.replaceChildren(...forms.map(f => new Option(f.name + (f.category ? ' — '+f.category : ''), f.id)));
+    nfpaSelect.replaceChildren(...forms.map(f => new Option(nfpaDisplayName(f), f.id)));
     if (!forms.some(form => form.id === selectedNfpaForm)) {selectedNfpaForm = forms[0]?.id || ''; nfpaExpanded = true;}
     nfpaSelect.value = selectedNfpaForm;
     renderNfpaSections();
@@ -324,7 +350,7 @@
     panelsRoot.replaceChildren();
     savedPanels.forEach((panel, index) => {
       const details = document.createElement('details'); details.dataset.panelIndex = index; details.open = open.has(index) || index === 0;
-      const summary = document.createElement('summary'); summary.textContent = `Panel ${index + 1}${panel.category ? ' — ' + panel.category : ''}`;
+      const summary = document.createElement('summary'); summary.textContent = panelDisplayName(panel);
       const fields = document.createElement('div'); fields.className = 'panel-equipment-fields inspection-details inspection-data-grid';
       for (const [key, label] of [['category','Type'],['manufacturer','Manufacturer'],['model','Model'],['firmware','Firmware']]) {
         const row = document.createElement('div'); row.className = 'form-field';
@@ -395,7 +421,7 @@
     return queuePanelSave(before => before.map((panel, i) => i === index ? {...panel, [key]:value} : panel), panels => {
       if (control.isConnected && controlValue(control) === value) {if (control.type === 'checkbox') control.checked = panels[index][key]; else control.value = panels[index][key]; fieldBaselines.set(control, controlValue(control));}
       const summary = panelsRoot.querySelector(`details[data-panel-index="${index}"] summary`);
-      if (summary) summary.textContent = `Panel ${index + 1}${panels[index].category ? ' — ' + panels[index].category : ''}`;
+      if (summary) summary.textContent = panelDisplayName(panels[index]);
     });
   }
 
@@ -423,7 +449,7 @@
     try { await loadPanelTypes(); } catch(error) {panelMessage.textContent = error.message; return;}
     uploadPanelTarget = {inspectionId:currentInspectionId, number:index + 1, category:panel.category};
     const select = lists.querySelector('select'); select.value = panel.category; select.disabled = true;
-    document.querySelector('#create-screen h2').textContent = `Panel ${index + 1} — Upload Points List`;
+    document.querySelector('#create-screen h2').textContent = `${panelDisplayName(panel)} — Upload Points List`;
     message.textContent = '';
     showScreen('create');
   }
@@ -495,6 +521,7 @@
           return;
         }
         if (!response.ok || result.error) throw new Error('Connection interrupted. Retrying automatically.');
+        refreshPanelLabels(result);
         inspectionName.textContent = result.name;
         if (pendingReasonsSave?.id !== inspectionId) {
           savedInspectionReasons = result.reasons;
@@ -2187,8 +2214,7 @@
   }
 
   function formatPointListLabel(item) {
-    const filename = (item.filename || '').replace(/^\d{14}-/, '');
-    return `${item.category || 'Panel'} (${filename})`;
+    return panelDisplayName(item);
   }
 
   reasonCheckboxes.forEach(control => control.addEventListener('change', async () => {
@@ -2306,8 +2332,7 @@
     }
     inspectionPointListSelector.replaceChildren();
     for (const item of pointLists || []) {
-      const number = savedPanels.findIndex(panel => panel.point_list_id === item.id) + 1;
-      const label = `${number ? 'Panel ' + number + ' — ' : ''}${formatPointListLabel(item)}`;
+      const label = formatPointListLabel(item);
       inspectionPointListSelector.add(new Option(label, item.id));
     }
     if (selectedPointListId) {
@@ -2374,6 +2399,7 @@
         fieldBaselines.set(control, control.value);
       }
     }
+    refreshPanelLabels(result);
     inspectionName.textContent = result.name;
     if (inspectionCity.value === payload.city) inspectionCity.value = result.city || '';
     if (inspectionState.value === payload.state) inspectionState.value = result.state || '';
@@ -2445,6 +2471,7 @@
     currentInspectionId = inspection.id;
     await loadNfpaForms();
     inspectionName.textContent = inspection.name;
+    refreshPanelLabels(inspection);
     renderPanels(inspection.panels || [], switchingInspection);
     panelMessage.textContent = '';
     savedInspectionReasons = inspection.reasons;

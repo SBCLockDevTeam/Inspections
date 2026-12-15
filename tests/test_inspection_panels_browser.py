@@ -76,7 +76,7 @@ def test_panels_and_reviewed_upload(category_browser_app):
                 await page.click('#inspection-tab-points')
                 await playwright.expect(page.locator('#inspection-point-list-selector')).to_be_enabled()
                 await playwright.expect(page.locator('#accepted-points-body')).to_contain_text('Reviewed smoke')
-                await playwright.expect(page.locator('#inspection-point-list-selector')).to_contain_text('Panel 2')
+                await playwright.expect(page.locator('#inspection-point-list-selector')).to_contain_text('Browser Panel - 0042 - Norfolk')
                 saved = await (await page.request.get(base+f'/api/inspections/{inspection}')).json()
                 assert saved['panels'][0]['point_list_id'] is None
                 assert saved['panels'][1]['point_list_id'] == saved['point_lists'][0]['id']
