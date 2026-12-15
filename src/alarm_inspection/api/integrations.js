@@ -1021,7 +1021,7 @@
     const definition=field.definition;const draft=local(record,form.key,field,form.version_id);
     const row=node('div',null,{class:'pdf-form-input','data-input-key':fieldKey(field)});parent.append(row);
     const id=`form-detail-${form.key}-${definition.id}-${field.panel_id || 'inspection'}`;
-    row.append(node('label',`${definition.label}${field.panel_id?' · panel '+field.panel_id:''}${definition.unit?' ('+definition.unit+')':''} · ${definition.required?'required':definition.required_when?'conditionally required':'optional'}`,{for:id}));
+    row.append(node('label',`${definition.label}${field.panel_id?' · '+window.panelDisplayName(form.panels.find(panel=>panel.id===field.panel_id)||{}):''}${definition.unit?' ('+definition.unit+')':''} · ${definition.required?'required':definition.required_when?'conditionally required':'optional'}`,{for:id}));
     let control;
     if (['yes_no_na','dropdown'].includes(definition.type)) {
       control=node('select');control.add(new Option('Unanswered',''));
@@ -1107,7 +1107,7 @@
     const preview=await post(url(inspectionId,key)+'/preview',{expected_version_id:form.version_id,expected_source_fingerprint:form.readiness.source_fingerprint});
     if(active!==inspectionId)return;
     previewDialog?.remove();const dialog=node('dialog',null,{class:'pdf-export-dialog','aria-label':'Review completed form preview'});previewDialog=dialog;
-    dialog.append(node('h3',names[key]+(key==='nfpa72' ? ' — '+document.getElementById('nfpa-form-selector').selectedOptions[0]?.textContent : '')+' — Draft preview'),node('p',`Version ${preview.version_id}. Scope: ${preview.panel_ids.join(', ')||'reviewed no-panel policy'}. Signatures remain blank for later signing.`));
+    dialog.append(node('h3',names[key]+(key==='nfpa72' ? ' — '+document.getElementById('nfpa-form-selector').selectedOptions[0]?.textContent : '')+' — Draft preview'),node('p',`Version ${preview.version_id}. Scope: ${preview.panel_ids.map(id=>window.panelDisplayName(form.panels.find(panel=>panel.id===id)||{})).join(', ')||'reviewed no-panel policy'}. Signatures remain blank for later signing.`));
     const blanks=node('details');blanks.append(node('summary','Deliberately blank destinations'));
     for(const blank of preview.deliberately_blank)blanks.append(node('p',`${blank.label||blank.target_id}: ${blank.reason}`));dialog.append(blanks);
     const frame=node('iframe',null,{title:'Watermarked form preview',src:url(inspectionId,key)+`/exports/${preview.id}/download`});dialog.append(frame);
