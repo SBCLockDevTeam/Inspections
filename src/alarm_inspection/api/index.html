@@ -327,6 +327,8 @@ button:active {
 .task-drag-handle { cursor: grab; width: auto; margin: 0; padding: 4px; }
 .task-drag-handle:active { cursor: grabbing; }
 .task-dragging { opacity: .45; }
+.admin-fields-toolbar { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.admin-fields-toolbar h3, .admin-fields-toolbar label { margin: 0; }
 .show-inactive-tasks { display: inline-flex; align-items: center; gap: 8px; }
 .show-inactive-tasks input { width: auto; margin: 0; }
 #admin-user-table { table-layout: fixed; min-width: 950px; }
@@ -1209,14 +1211,13 @@ body button:not(.pdf-target) { flex-grow: 0; justify-self: start; align-self: fl
 <div id="admin-panel-compliance" role="tabpanel" aria-labelledby="admin-tab-compliance" class="hidden"></div>
 <div id="admin-panel-users" role="tabpanel" aria-labelledby="admin-tab-users">
 <div class="admin-grid">
-<div class="admin-list-header"><h3>User List</h3><button type="button" id="open-admin-add-user" class="secondary add-user-button">Add User</button></div>
+<div class="admin-list-header"><button type="button" id="open-admin-add-user" class="secondary add-user-button">Add User</button></div>
 <div class="table-scroll"><table id="admin-user-table" class="table"><colgroup><col class="user-id-column"><col class="user-email-column"><col class="user-toggle-column"><col class="user-toggle-column"><col class="user-actions-column"></colgroup><thead><tr><th>User ID</th><th>Email</th><th>Admin</th><th>Locked</th><th>Actions</th></tr></thead><tbody id="admin-users-body"></tbody></table></div>
 <div class="settings-row"><div class="settings-field"><div class="form-field"><label for="admin-default-password">Default Password:</label><input id="admin-default-password" type="text" required></div></div><label for="admin-force-reset-default" class="checkbox-inline"><input id="admin-force-reset-default" type="checkbox">Force Reset</label><button type="button" id="save-admin-settings">Save Settings</button><div class="inline-note">Default Password applies to new users and password resets. Force Reset controls new users; password resets always require a new password at next login.</div></div>
 </div>
 <div id="admin-message" role="status"></div>
 </div>
 <div id="admin-panel-panel-types" role="tabpanel" aria-labelledby="admin-tab-panel-types" class="hidden">
-<h3>Panel Types</h3>
 <p>Manage the Type choices in the inspection Panel tab. Each panel has Manufacturer, Model, Firmware, and one Points List.</p>
 <form id="add-panel-type-form" autocomplete="off"><div class="form-field"><label for="panel-type-name">Panel Type Name:</label><input id="panel-type-name" name="inspection_panel_type" type="text" autocomplete="off" maxlength="40" required></div><button type="submit" id="add-panel-type">Add Panel Type</button></form>
 <div id="panel-type-message" role="status"></div>
@@ -1225,8 +1226,7 @@ body button:not(.pdf-target) { flex-grow: 0; justify-self: start; align-self: fl
 <div id="admin-panel-help" role="tabpanel" aria-labelledby="admin-tab-help" class="hidden"></div>
 <div id="admin-panel-integrations" role="tabpanel" aria-labelledby="admin-tab-integrations" class="hidden"></div>
 <div id="admin-panel-inspection-tasks" role="tabpanel" aria-label="Field configuration" class="hidden">
-<h3>Fields</h3>
-<label class="show-inactive-tasks"><input id="show-inactive-tasks" type="checkbox"> Show inactive tasks</label>
+<div class="admin-fields-toolbar"><h3>Fields</h3><label class="show-inactive-tasks"><input id="show-inactive-tasks" type="checkbox"> Show inactive tasks</label></div>
 <div id="inspection-tasks-message" role="status"></div>
 <div id="inspection-tasks-body"></div>
 </div>

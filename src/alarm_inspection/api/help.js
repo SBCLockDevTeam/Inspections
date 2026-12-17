@@ -67,7 +67,8 @@
     const panel = sectionFilter === 'points' ? document.getElementById('admin-panel-points') : document.getElementById('admin-panel-help');
     panel.replaceChildren(el('p','Loading help settings…'));
     try {
-      const data=await api('/api/admin/help');panel.replaceChildren(el('h2',sectionFilter === 'points' ? 'Points' : 'Help Administration'));
+      const data=await api('/api/admin/help');panel.replaceChildren();
+      if (sectionFilter !== 'points') panel.append(el('h2','Help Administration'));
       panel.append(el('p','Activate a question-mark button beside any field. Configure instructions, pictures, and a video.'));
       for(const [section,title] of [['store_data','Store Data'],['nfpa72','NFPA 72'],['compliance','Compliance'],['points','Points Lists & Events']]) {
         if (sectionFilter && section !== sectionFilter) continue;
