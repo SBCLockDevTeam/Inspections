@@ -83,7 +83,7 @@ def test_new_type_works_through_review_and_approval(panel_app):
     inspection_id = client.post("/api/inspections/blank", json=inspection_payload()).json()["id"]
     preview = client.post("/api/point-lists/preview", data={"point_list_categories": "Medical Alarm"}, files=[("points_files", ("points.xlsx", workbook_bytes()))]).json()
     assert preview["lists"][0]["category"] == "Medical Alarm"
-    result = client.post(f"/api/inspections/{inspection_id}/point-lists", data={"point_list_category": "Medical Alarm", "point_decisions": json.dumps(preview["rows"])}, files={"points_file": ("points.xlsx", workbook_bytes())}).json()
+    result = client.post(f"/api/inspections/{inspection_id}/point-lists", data={"preview_id": preview["lists"][0]["preview_id"], "point_list_category": "Medical Alarm", "point_decisions": json.dumps([{**r,"deleted":False} for r in preview["rows"]])}, files={"points_file": ("points.xlsx", workbook_bytes())}).json()
     assert result["status"] == "saved"
     details = client.get(f"/api/inspections/{inspection_id}").json()
     assert details["point_lists"][0]["category"] == "Medical Alarm"
@@ -95,11 +95,11 @@ def test_new_type_works_through_review_and_approval(panel_app):
 def test_unconfigured_type_is_rejected_by_all_intake_endpoints(panel_app):
     client, store = panel_app
     inspection_id = client.post("/api/inspections/blank", json=inspection_payload()).json()["id"]
-    decisions = json.dumps([dict(address=1, text="Door", accepted=True)])
-    result = client.post(f"/api/inspections/{inspection_id}/point-lists", data={"point_list_category": "Unconfigured", "point_decisions": decisions}, files={"points_file": ("points.xlsx", workbook_bytes())})
+    decisions = json.dumps([dict(source_row=2,address=1, text="Door", accepted=True,deleted=False)])
+    result = client.post(f"/api/inspections/{inspection_id}/point-lists", data={"preview_id":"invalid", "point_list_category": "Unconfigured", "point_decisions": decisions}, files={"points_file": ("points.xlsx", workbook_bytes())})
     assert "error" in result.json()
     assert "error" in client.post("/api/point-lists/preview", data={"point_list_categories": "Unconfigured"}, files=[("points_files", ("points.xlsx", workbook_bytes()))]).json()
-    assert "error" in client.post("/api/inspections", data={"store_number": "43", "address": "Test", "city": "Norfolk", "state": "VA", "point_list_categories": "Unconfigured", "point_decisions": decisions}, files=[("points_files", ("points.xlsx", workbook_bytes()))]).json()
+    assert client.post("/api/inspections", data={"store_number": "43", "address": "Test", "city": "Norfolk", "state": "VA", "point_list_categories": "Unconfigured", "point_decisions": decisions}, files=[("points_files", ("points.xlsx", workbook_bytes()))]).status_code == 410
     with store() as session:
         assert session.query(PointList).count() == 0
 
@@ -120,8 +120,10 @@ def test_change_category_preserves_evidence_and_audits(panel_app):
     from alarm_inspection.storage import PointListDecision, PointListEventDate, InspectionAuditEntry
     client, store = panel_app
     inspection = client.post("/api/inspections/blank", json=inspection_payload()).json()["id"]
+    preview = client.post("/api/point-lists/preview", data={"point_list_categories":"Combo"}, files={"points_files":("points.xlsx",workbook_bytes())}).json()["lists"][0]
     panel = client.post(f"/api/inspections/{inspection}/point-lists", data={
-        "point_list_category": "Combo", "point_decisions": json.dumps([dict(address=1, text="Door", accepted=True)])
+        "preview_id":preview["preview_id"],
+        "point_list_category": "Combo", "point_decisions": json.dumps([dict(source_row=2,address=1, text="Door", accepted=True,deleted=False)])
     }, files={"points_file": ("points.xlsx", workbook_bytes())}).json()["point_list_id"]
     timestamp = datetime(2026, 10, 1, 12)
     with store.begin() as session:

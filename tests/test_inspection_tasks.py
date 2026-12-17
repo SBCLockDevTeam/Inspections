@@ -1,3 +1,4 @@
+from current_requests import patch_current
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -40,8 +41,8 @@ def test_task_management_order_and_duplicates(task_app):
     second = add_task(client, "Restore system", position=2)
     assert [t["id"] for t in client.get("/api/admin/inspection-tasks").json()["tasks"]] == [second["id"], task["id"]]
     assert client.post("/api/admin/inspection-tasks", json={"text": "notify monitoring station"}).status_code == 409
-    assert client.patch("/api/admin/inspection-tasks/" + second["id"], json={"text": task["text"]}).status_code == 409
-    result = client.patch("/api/admin/inspection-tasks/" + task["id"], json={"text": "Notify central station", "position": 1, "active": False})
+    assert patch_current(client, "/api/admin/inspection-tasks/" + second["id"], json={"text": task["text"]}).status_code == 409
+    result = patch_current(client, "/api/admin/inspection-tasks/" + task["id"], json={"text": "Notify central station", "position": 1, "active": False})
     assert result.status_code == 200
     with store() as session:
         row = session.get(InspectionTask, task["id"])
@@ -64,13 +65,13 @@ def test_independent_checklists_preserve_decision_history(task_app):
     task = add_task(client)
     path = f"/api/inspections/{one}/checklist/{task['id']}"
     for value in (True, False, True):
-        assert client.patch(path, json={"completed": value}).status_code == 200
+        assert patch_current(client, path, json={"completed": value}).status_code == 200
     assert client.get(f"/api/inspections/{one}/checklist").json()["completed_count"] == 1
     assert client.get(f"/api/inspections/{two}/checklist").json()["completed_count"] == 0
-    client.patch(f"/api/admin/inspection-tasks/{task['id']}", json={"text": "Notify central station", "active": False})
+    patch_current(client, f"/api/admin/inspection-tasks/{task['id']}", json={"text": "Notify central station", "active": False})
     assert client.get(f"/api/inspections/{one}/checklist").json()["tasks"] == []
-    assert client.patch(path, json={"completed": False}).status_code == 404
-    client.patch(f"/api/admin/inspection-tasks/{task['id']}", json={"active": True})
+    assert patch_current(client, path, json={"completed": False}).status_code == 404
+    patch_current(client, f"/api/admin/inspection-tasks/{task['id']}", json={"active": True})
     reopened = client.get(f"/api/inspections/{one}/checklist").json()
     assert reopened["tasks"][0]["completed"] and reopened["tasks"][0]["text"] == "Notify central station"
     add_task(client, "Restore system")
@@ -97,8 +98,8 @@ def test_technician_can_check_tasks_but_not_manage_definitions(task_app):
     client.post("/api/auth/login", json={"email": "task-tech@example.invalid", "password": "TestPassword"})
     assert client.get("/api/admin/inspection-tasks").status_code == 403
     assert client.post("/api/admin/inspection-tasks", json={"text": "Denied"}).status_code == 403
-    assert client.patch(f"/api/admin/inspection-tasks/{task['id']}", json={"active": False}).status_code == 403
-    assert client.patch(f"/api/inspections/{inspection}/checklist/{task['id']}", json={"completed": True}).status_code == 200
+    assert patch_current(client, f"/api/admin/inspection-tasks/{task['id']}", json={"active": False}).status_code == 403
+    assert patch_current(client, f"/api/inspections/{inspection}/checklist/{task['id']}", json={"completed": True}).status_code == 200
     with store() as session:
         assert session.query(InspectionChecklistDecision).one().decided_by == user_id
     client.post("/api/auth/logout")
@@ -109,10 +110,10 @@ def test_invalid_checklist_updates_create_no_decisions(task_app):
     client, store = task_app
     task = add_task(client)
     inspection = make_inspection(client)
-    assert client.patch(f"/api/inspections/{inspection}/checklist/{task['id']}", json={"completed": "false"}).status_code == 422
-    assert client.patch(f"/api/inspections/missing/checklist/{task['id']}", json={"completed": True}).status_code == 404
-    assert client.patch(f"/api/inspections/{inspection}/checklist/missing", json={"completed": True}).status_code == 404
-    assert client.patch(f"/api/admin/inspection-tasks/{task['id']}", json={"active": None}).status_code == 422
+    assert patch_current(client, f"/api/inspections/{inspection}/checklist/{task['id']}", json={"completed": "false"}).status_code == 422
+    assert patch_current(client, f"/api/inspections/missing/checklist/{task['id']}", json={"completed": True}).status_code == 404
+    assert patch_current(client, f"/api/inspections/{inspection}/checklist/missing", json={"completed": True}).status_code == 404
+    assert patch_current(client, f"/api/admin/inspection-tasks/{task['id']}", json={"active": None}).status_code == 422
     with store() as session:
         assert session.query(InspectionChecklistDecision).count() == 0
 
@@ -142,32 +143,32 @@ def test_typed_values_and_removed_choices_preserve_audit_history(task_app):
     check = add_task(client, 'Restored system')
     assert dropdown['options'] == ['Ready', 'Needs repair']
     path = f'/api/inspections/{one}/checklist'
-    assert client.patch(path+'/'+text['id'], json={'value': 'SN-00042'}).status_code == 200
-    assert client.patch(path+'/'+dropdown['id'], json={'value': 'Ready'}).status_code == 200
-    assert client.patch(path+'/'+check['id'], json={'completed': True}).status_code == 200
+    assert patch_current(client, path+'/'+text['id'], json={'value': 'SN-00042'}).status_code == 200
+    assert patch_current(client, path+'/'+dropdown['id'], json={'value': 'Ready'}).status_code == 200
+    assert patch_current(client, path+'/'+check['id'], json={'completed': True}).status_code == 200
     assert client.get(path).json()['completed_count'] == 3
     assert client.get(f'/api/inspections/{two}/checklist').json()['completed_count'] == 0
     for payload in ({'value': 'Missing choice'}, {'completed': True}, {'value': 42}):
-        assert client.patch(path+'/'+dropdown['id'], json=payload).status_code == 422
-    assert client.patch(path+'/'+text['id'], json={'value': 'x'*2001}).status_code == 422
-    assert client.patch(path+'/'+check['id'], json={'value': 'yes'}).status_code == 422
+        assert patch_current(client, path+'/'+dropdown['id'], json=payload).status_code == 422
+    assert patch_current(client, path+'/'+text['id'], json={'value': 'x'*2001}).status_code == 422
+    assert patch_current(client, path+'/'+check['id'], json={'value': 'yes'}).status_code == 422
     # Removing an option retains the earlier selection and its original option snapshot.
-    assert client.patch('/api/admin/inspection-tasks/'+dropdown['id'], json={'options': ['Needs repair', 'Not tested']}).status_code == 200
+    assert patch_current(client, '/api/admin/inspection-tasks/'+dropdown['id'], json={'options': ['Needs repair', 'Not tested']}).status_code == 200
     rows = {row['id']: row for row in client.get(path).json()['tasks']}
     assert rows[dropdown['id']]['value'] == 'Ready' and rows[dropdown['id']]['removed_choice']
     with store() as session:
         saved = session.query(InspectionChecklistDecision).filter_by(task_id=dropdown['id']).one()
         assert saved.value == 'Ready' and json.loads(saved.options_json) == ['Ready', 'Needs repair']
         assert saved.input_type == 'dropdown' and saved.decided_by
-    assert client.patch(path+'/'+dropdown['id'], json={'value': 'Needs repair'}).status_code == 200
-    assert client.patch(path+'/'+text['id'], json={'value': ''}).status_code == 200
+    assert patch_current(client, path+'/'+dropdown['id'], json={'value': 'Needs repair'}).status_code == 200
+    assert patch_current(client, path+'/'+text['id'], json={'value': ''}).status_code == 200
     assert client.get(path).json()['completed_count'] == 2
     # Changing the task type keeps old answers in history without reinterpreting them.
-    assert client.patch('/api/admin/inspection-tasks/'+check['id'], json={'input_type': 'textbox'}).status_code == 200
+    assert patch_current(client, '/api/admin/inspection-tasks/'+check['id'], json={'input_type': 'textbox'}).status_code == 200
     row = next(row for row in client.get(path).json()['tasks'] if row['id'] == check['id'])
     assert row['previous_type'] == 'checkbox' and not row['completed'] and row['value'] == ''
-    assert client.patch(path+'/'+check['id'], json={'completed': False}).status_code == 422
-    assert client.patch(path+'/'+check['id'], json={'value': 'System restored'}).status_code == 200
+    assert patch_current(client, path+'/'+check['id'], json={'completed': False}).status_code == 422
+    assert patch_current(client, path+'/'+check['id'], json={'value': 'System restored'}).status_code == 200
     with store() as session:
         answers = session.query(InspectionChecklistDecision).filter_by(task_id=check['id']).order_by(InspectionChecklistDecision.decided_at).all()
         assert [item.input_type for item in answers] == ['checkbox', 'textbox']
@@ -199,7 +200,7 @@ def test_checkbox_answers_are_exclusive_audited_and_independent(task_app):
     one, two = make_inspection(client), make_inspection(client, '0043')
     path = f'/api/inspections/{one}/checklist'
     for value in ('Yes', 'No', 'NA', ''):
-        result = client.patch(path+'/'+task['id'], json={'value': value})
+        result = patch_current(client, path+'/'+task['id'], json={'value': value})
         assert result.status_code == 200
         assert result.json()['value'] == value
         rows = client.get(path).json()
@@ -208,7 +209,7 @@ def test_checkbox_answers_are_exclusive_audited_and_independent(task_app):
         assert client.get(f'/api/inspections/{two}/checklist').json()['tasks'][0]['value'] == ''
     for payload in ({'value': 'Yes,No'}, {'value': ['Yes', 'No']}, {'value': 'N/A'},
                     {'value': 'Yes', 'completed': True}, {}, {'value': None}):
-        assert client.patch(path+'/'+task['id'], json=payload).status_code == 422
+        assert patch_current(client, path+'/'+task['id'], json=payload).status_code == 422
     with store() as session:
         decisions = session.query(InspectionChecklistDecision).filter_by(task_id=task['id']).order_by(InspectionChecklistDecision.decided_at).all()
         assert [d.value for d in decisions] == ['Yes', 'No', 'NA', '']
@@ -238,7 +239,7 @@ def test_existing_checkbox_answers_use_new_format_without_rewriting_history(task
         assert len(decisions) == 2
         assert all(d.value == '' and d.options_json == '[]' and d.decided_by == 'original-user' for d in decisions)
     # Subsequent choices append a decision rather than replacing the legacy answer.
-    assert client.patch(f'/api/inspections/{one}/checklist/{task["id"]}', json={'value': 'NA'}).status_code == 200
+    assert patch_current(client, f'/api/inspections/{one}/checklist/{task["id"]}', json={'value': 'NA'}).status_code == 200
     with store() as session:
         assert session.query(InspectionChecklistDecision).count() == 3
 
@@ -247,9 +248,9 @@ def test_sections_move_fields_without_changing_answers(task_app):
     client,store=task_app;inspection=make_inspection(client)
     field=add_task(client,'NFPA panel notes',section='nfpa72',input_type='textbox')
     assert field['section']=='nfpa72'
-    response=client.patch(f'/api/inspections/{inspection}/checklist/{field["id"]}',json={'value':'Existing panel notes'})
+    response=patch_current(client, f'/api/inspections/{inspection}/checklist/{field["id"]}',json={'value':'Existing panel notes'})
     assert response.status_code==200
-    response=client.patch('/api/admin/inspection-tasks/'+field['id'],json={'section':'compliance'})
+    response=patch_current(client, '/api/admin/inspection-tasks/'+field['id'],json={'section':'compliance'})
     assert response.status_code==200 and response.json()['task']['section']=='compliance'
     rows=client.get(f'/api/inspections/{inspection}/checklist').json()['tasks']
     assert next(row for row in rows if row['id']==field['id'])['value']=='Existing panel notes'
@@ -257,7 +258,7 @@ def test_sections_move_fields_without_changing_answers(task_app):
         decision=session.query(InspectionChecklistDecision).filter_by(task_id=field['id']).one()
         assert decision.value=='Existing panel notes'
     assert client.post('/api/admin/inspection-tasks',json={'text':'Invalid section','section':'points'}).status_code==422
-    assert client.patch('/api/admin/inspection-tasks/'+field['id'],json={'section':None}).status_code==422
+    assert patch_current(client, '/api/admin/inspection-tasks/'+field['id'],json={'section':None}).status_code==422
 
 
 def test_legacy_section_migration_moves_only_panel_fields_once(tmp_path,monkeypatch):
@@ -285,7 +286,7 @@ def test_section_move_preserves_dropdown_definition_bytes(task_app):
     client,store=task_app
     field=add_task(client,'Panel Model choices',input_type='dropdown',options=['A','B'])
     with store.begin() as session:session.get(InspectionTask,field['id']).options_json='["A","B"]'
-    response=client.patch('/api/admin/inspection-tasks/'+field['id'],json={'section':'nfpa72','input_type':'dropdown','options':['A','B']})
+    response=patch_current(client, '/api/admin/inspection-tasks/'+field['id'],json={'section':'nfpa72','input_type':'dropdown','options':['A','B']})
     assert response.status_code==200
     with store() as session:assert session.get(InspectionTask,field['id']).options_json=='["A","B"]'
 
@@ -294,11 +295,11 @@ def test_store_data_custom_field_uses_existing_value_history(task_app):
     client,store=task_app;inspection=make_inspection(client)
     task=add_task(client,'Store contact phone',section='store_data',input_type='textbox')
     assert task['section']=='store_data'
-    response=client.patch(f'/api/inspections/{inspection}/checklist/{task["id"]}',json={'value':'555-0100'})
+    response=patch_current(client, f'/api/inspections/{inspection}/checklist/{task["id"]}',json={'value':'555-0100'})
     assert response.status_code==200
     field=next(row for row in client.get(f'/api/inspections/{inspection}/checklist').json()['tasks'] if row['id']==task['id'])
     assert field['section']=='store_data' and field['value']=='555-0100'
-    assert client.patch('/api/admin/inspection-tasks/'+task['id'],json={'section':'nfpa72'}).status_code==200
+    assert patch_current(client, '/api/admin/inspection-tasks/'+task['id'],json={'section':'nfpa72'}).status_code==200
     with store() as session:
         assert session.query(InspectionChecklistDecision).filter_by(task_id=task['id']).one().value=='555-0100'
 
@@ -317,9 +318,9 @@ def test_typed_defaults_never_replace_explicit_answers(task_app, kind, options, 
     with store() as session:
         assert session.query(InspectionChecklistDecision).count() == 0
     # Explicitly clearing a value suppresses future defaults, including after a change.
-    assert client.patch(path+'/'+task['id'], json={'value': ''}).status_code == 200
+    assert patch_current(client, path+'/'+task['id'], json={'value': ''}).status_code == 200
     replacement = 'No' if kind == 'checkbox' else 'Repair' if kind == 'dropdown' else 'New contact'
-    assert client.patch('/api/admin/inspection-tasks/'+task['id'], json={'default_value': replacement}).status_code == 200
+    assert patch_current(client, '/api/admin/inspection-tasks/'+task['id'], json={'default_value': replacement}).status_code == 200
     row = client.get(path).json()['tasks'][0]
     assert row['value'] == '' and not row['default_applied']
     another = make_inspection(client, '0043')
@@ -342,12 +343,12 @@ def test_default_validation_on_edit_and_type_change(task_app):
     client, _ = task_app
     task = add_task(client, input_type='dropdown', options=['Ready', 'Repair'], default_value='Ready')
     path = '/api/admin/inspection-tasks/'+task['id']
-    assert client.patch(path, json={'default_value': 'Invalid'}).status_code == 422
+    assert patch_current(client, path, json={'default_value': 'Invalid'}).status_code == 422
     assert client.get('/api/admin/inspection-tasks').json()['tasks'][0]['default_value'] == 'Ready'
-    assert client.patch(path, json={'options': ['Repair']}).json()['task']['default_value'] == ''
-    assert client.patch(path, json={'input_type': 'textbox', 'default_value': 'Contact'}).status_code == 200
-    assert client.patch(path, json={'input_type': 'checkbox'}).json()['task']['default_value'] == ''
-    assert client.patch(path, json={'default_value': None}).status_code == 422
+    assert patch_current(client, path, json={'options': ['Repair']}).json()['task']['default_value'] == ''
+    assert patch_current(client, path, json={'input_type': 'textbox', 'default_value': 'Contact'}).status_code == 200
+    assert patch_current(client, path, json={'input_type': 'checkbox'}).json()['task']['default_value'] == ''
+    assert patch_current(client, path, json={'default_value': None}).status_code == 422
 
 
 def test_atomic_section_reorder_conflicts_and_history(task_app):
@@ -356,7 +357,7 @@ def test_atomic_section_reorder_conflicts_and_history(task_app):
     second = add_task(client, 'Second', section='nfpa72')
     other = add_task(client, 'Other', section='store_data')
     inspection = make_inspection(client)
-    client.patch(f'/api/inspections/{inspection}/checklist/{first["id"]}', json={'value': 'Yes'})
+    patch_current(client, f'/api/inspections/{inspection}/checklist/{first["id"]}', json={'value': 'Yes'})
     request = {'section': 'nfpa72', 'expected_order': [first['id'], second['id']], 'task_ids': [second['id'], first['id']]}
     assert client.put('/api/admin/inspection-tasks/order', json=request).status_code == 200
     assert client.put('/api/admin/inspection-tasks/order', json=request).status_code == 409
@@ -395,28 +396,28 @@ def test_native_store_fields_link_to_actual_properties_and_keep_values(task_app)
     assert len({f['id'] for f in fields}) == 11
     with store() as session: assert session.query(InspectionTask).count() == 0
     path = '/api/admin/inspection-tasks/builtin/city'
-    assert client.patch(path, json={'text':'Municipality','default_value':'Richmond'}).status_code == 200
+    assert patch_current(client, path, json={'text':'Municipality','default_value':'Richmond'}).status_code == 200
     assert client.get('/api/inspections/field-definitions').json()['fields'][3]['text'] == 'Municipality'
     assert client.get(f'/api/inspections/{inspection}').json()['city'] == 'Norfolk'
     assert client.get(f'/api/inspections/{inspection}/checklist').json()['builtin_fields'][3]['default_value'] == 'Richmond'
     assert client.get(f'/api/inspections/{inspection}/checklist').json()['tasks'] == []
     for extra in ({'active':False},{'section':'nfpa72'},{'input_type':'checkbox'},{'options':['Invalid']}):
-        assert client.patch(path, json={'text':'Municipality','default_value':'Richmond',**extra}).status_code == 422
+        assert patch_current(client, path, json={'text':'Municipality','default_value':'Richmond',**extra}).status_code == 422
     with store() as session: assert session.query(InspectionChecklistDecision).count() == 0
 
 
 @pytest.mark.parametrize('field,value', [('state','Virginia'),('state','??'),('start_date','2026-02-30'),('start_date','20261001'),('store_type','Invalid'),('store_number','x'*101),('address','x'*501),('inspector_name','x'*121)])
 def test_native_default_validation_preserves_inspection_rules(task_app, field, value):
     client, _ = task_app
-    result = client.patch('/api/admin/inspection-tasks/builtin/'+field, json={'text':'Label','default_value':value})
+    result = patch_current(client, '/api/admin/inspection-tasks/builtin/'+field, json={'text':'Label','default_value':value})
     assert result.status_code == 422
 
 
 def test_native_dates_and_mixed_store_order_are_atomic(task_app):
     client, store = task_app
     for field,value in [('start_date','2026-10-10'),('completion_date','2026-10-11')]:
-        assert client.patch('/api/admin/inspection-tasks/builtin/'+field, json={'text':field,'default_value':value}).status_code == 200
-    assert client.patch('/api/admin/inspection-tasks/builtin/completion_date', json={'text':'End Date','default_value':'2026-10-09'}).status_code == 422
+        assert patch_current(client, '/api/admin/inspection-tasks/builtin/'+field, json={'text':field,'default_value':value}).status_code == 200
+    assert patch_current(client, '/api/admin/inspection-tasks/builtin/completion_date', json={'text':'End Date','default_value':'2026-10-09'}).status_code == 422
     custom = add_task(client, 'Contact', section='store_data', input_type='textbox')
     fields = client.get('/api/admin/inspection-tasks').json()['builtin_fields']
     expected = [f['id'] for f in fields] + [custom['id']]
@@ -441,9 +442,9 @@ def test_store_contacts_persist_and_validate(task_app):
     url = f"/api/inspections/{ident}"
     assert client.get(url).json()['manager_name'] == ''
     contacts = {'manager_name': 'Alex Manager', 'store_phone_number': '+1 (757) 555-0100 ext. 42'}
-    assert client.patch(url, json=contacts).status_code == 200
+    assert patch_current(client, url, json=contacts).status_code == 200
     assert all(client.get(url).json()[key] == value for key, value in contacts.items())
-    assert client.patch(url, json={'manager_name': 'x' * 121}).status_code == 422
-    assert client.patch(url, json={'store_phone_number': 123}).status_code == 422
+    assert patch_current(client, url, json={'manager_name': 'x' * 121}).status_code == 422
+    assert patch_current(client, url, json={'store_phone_number': 123}).status_code == 422
     assert client.get(url).json()['manager_name'] == contacts['manager_name']
-    assert client.patch(url, json={'store_phone_number': ''}).json()['store_phone_number'] == ''
+    assert patch_current(client, url, json={'store_phone_number': ''}).json()['store_phone_number'] == ''

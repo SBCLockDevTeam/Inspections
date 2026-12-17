@@ -1,4 +1,5 @@
 from __future__ import annotations
+from alarm_inspection.api.conflicts import lock_inspection, check_expected
 
 from datetime import date, datetime, timezone
 import json
@@ -149,122 +150,7 @@ def create_router(store) -> APIRouter:
         points_files: list[UploadFile] = File(...),
         point_decisions: str = Form("[]"),
     ) -> dict:
-        city = normalize_city(city)
-        state = normalize_state(state)
-        if not city or not state:
-            return {"error": "City and a valid two-letter state abbreviation are required."}
-        if len(points_files) > 4:
-            raise HTTPException(422, "An inspection supports up to four panels.")
-        if len(point_list_categories) != len(points_files):
-            return {"error": "Each Points List must have a matching panel type."}
-        try:
-            with store() as session:
-                point_list_categories = [resolve_panel_type(session, name) for name in point_list_categories]
-        except ValueError as exc:
-            return {"error": str(exc)}
-        inspection_id = str(uuid4())
-        target = UPLOAD_ROOT / inspection_id
-        target.mkdir(parents=True, exist_ok=True)
-        files: list[str] = []
-        point_file_names: list[str] = []
-        for upload in points_files:
-            filename = Path(upload.filename or "upload.bin").name
-            destination = target / filename
-            destination.write_bytes(await upload.read())
-            files.append(filename)
-            point_file_names.append(filename)
-        created_at = datetime.now(timezone.utc)
-        inferred_date = date.today()
-
-        decisions_to_store = json.loads(point_decisions)
-        if not isinstance(decisions_to_store, list) or not decisions_to_store:
-            return {"error": "Review decisions are required before creating an inspection."}
-        if any(
-            as_bool(item.get("accepted"), default=False) is False and as_bool(item.get("deleted"), default=False) is False
-            for item in decisions_to_store
-        ):
-            return {"error": "All Review rows must be accepted or deleted before finishing the review."}
-
-        with store.begin() as session:
-            duplicate_id = find_inspection_identity_conflict(
-                session,
-                "Walmart - Supercenter",
-                store_number,
-                inferred_date,
-            )
-            if duplicate_id:
-                return {
-                    "error": (
-                        f"Inspection already exists for Walmart - Supercenter / {store_number.strip()} "
-                        f"on {inferred_date.isoformat()}."
-                    )
-                }
-            session.add(
-                Inspection(
-                    id=inspection_id,
-                    store_number=store_number,
-                    address=address,
-                    city=city,
-                    state=state,
-                    store_type="Walmart - Supercenter",
-                    inspector_name="",
-                    start_date=inferred_date,
-                    completion_date=inferred_date,
-                    status="pending_event_history",
-                    created_at=created_at,
-                )
-            )
-            for filename in files:
-                session.add(
-                    SourceFile(
-                        id=str(uuid4()),
-                        inspection_id=inspection_id,
-                        filename=filename,
-                        path=str(target / filename),
-                        kind="points_list",
-                    )
-                )
-            point_list_ids_by_filename: dict[str, str] = {}
-            for filename, list_category in zip(point_file_names, point_list_categories, strict=False):
-                point_list_id = str(uuid4())
-                session.add(
-                    PointList(
-                        id=point_list_id,
-                        inspection_id=inspection_id,
-                        category=list_category,
-                        filename=filename,
-                        path=str(target / filename),
-                        accepted_at=created_at,
-                    )
-                )
-                point_list_ids_by_filename[filename] = point_list_id
-
-            default_list_id = point_list_ids_by_filename.get(point_file_names[0], "") if point_file_names else ""
-            for decision in decisions_to_store:
-                source_filename = str(decision.get("source_filename") or "")
-                point_list_id = point_list_ids_by_filename.get(source_filename, default_list_id)
-                if point_list_id:
-                    session.add(
-                        PointListDecision(
-                            id=str(uuid4()),
-                            inspection_id=inspection_id,
-                            point_list_id=point_list_id,
-                            address=decision.get("address"),
-                            text=decision.get("text", ""),
-                            location=str(decision.get("location") or ""),
-                            accepted=as_bool(decision.get("accepted"), default=False),
-                            deleted=as_bool(decision.get("deleted"), default=False),
-                            reason=decision.get("reason", "technician review"),
-                        )
-                    )
-        return {
-            "id": inspection_id,
-            "status": "pending_event_history",
-            "workflow_status": "Ready",
-            "name": build_inspection_name(store_number, city, state, inferred_date),
-            "files": files,
-            "accepted_points": sum(1 for d in decisions_to_store if as_bool(d.get("accepted"), default=False)),
-        }
+        raise HTTPException(410, "Create a blank inspection, then preview and approve each panel's Points List.")
 
     @router.get("")
     def list_inspections() -> list[dict]:
@@ -460,7 +346,11 @@ def create_router(store) -> APIRouter:
     @router.patch("/{inspection_id}")
     def update_inspection_details(inspection_id: str, payload: dict = Body(default={})) -> dict:
         with store.begin() as session:
-            inspection = session.get(Inspection, inspection_id)
+            inspection = lock_inspection(session, inspection_id)
+            fields = {'store_number','store_type','address','city','state','manager_name','store_phone_number','inspector_name','start_date','completion_date','due_date'}
+            if set(payload) - fields - {'expected'}:
+                raise HTTPException(422, 'Unknown Store Data field.')
+            check_expected(payload.get('expected'), {key: getattr(inspection, key) for key in fields & payload.keys()})
             if inspection is None or inspection.status == "deleted":
                 return {"error": "inspection not found"}
 

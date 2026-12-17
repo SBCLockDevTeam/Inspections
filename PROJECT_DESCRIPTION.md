@@ -127,3 +127,14 @@ After Save Decisions accepts a Points List upload, the app returns to the Panel 
 
 
 Panel display names use `Panel Type - Store Number - City` across Panel, Points, linked NFPA 72 sections and PDF panel selection. Names follow saved type/location changes. Internal identifiers and original upload filenames remain unchanged for linking and audit, but are not displayed as panel names.
+
+
+## Review integrity and operational checks (December 17, 2026)
+
+Points uploads require a server-owned preview ID bound to the signed-in user, file SHA-256 and panel Type. Previews expire after 24 hours, hold parsed rows in the database, and do not retain temporary workbook copies. Every source row must be explicitly accepted or deleted, including bulk-deleted Review rows; internal source-row identities are never displayed. Commit validates addresses, descriptions and duplicates, consumes the preview atomically, and retains the source file and complete review in the audit. The obsolete create-with-upload endpoint returns 410; create a blank inspection and upload through its panels.
+
+Store Data and accepted-point edits require expected saved values; checklist answers require the returned revision, including the current field definition. Missing preconditions are rejected, conflicting writes return 409, and browser drafts remain private until reconciled. Address changes cannot reuse retained accepted evidence from another device. Existing evidence is not rewritten by this change.
+
+Sessions expire 24 hours after sign-in. Signing back in as the same user resumes the current screen and its in-memory drafts. Reloading or closing the browser still loses unsaved drafts; drafts are not placed in persistent browser storage.
+
+`/health` checks process liveness. `/ready` checks database connectivity and writable upload storage with a two-second response deadline and bounded worker concurrency. Production Compose uses `/ready`. Preview metadata expires and is pruned on subsequent preview creation. Legacy temporary preview copies can be examined with `python -m alarm_inspection.preview_cleanup`; `--apply` removes only unreferenced root-level preview files older than seven days, preserving referenced files, recent files and symlinks.

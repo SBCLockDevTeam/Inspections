@@ -1,4 +1,5 @@
 """Regression coverage for report completion, retained evidence, and secure bootstrap."""
+from current_requests import save_points_current
 from datetime import datetime
 from io import BytesIO
 import json
@@ -31,12 +32,14 @@ def app_data(tmp_path, monkeypatch):
         'store_number': '123', 'address': '123 Main St', 'city': 'Norfolk', 'state': 'VA',
         'start_date': '2026-10-01', 'completion_date': '2026-10-02',
     }).json()['id']
-    book = Workbook(); book.active.append(['Point', 'Text']); book.active.append([1, 'Smoke'])
+    book = Workbook(); book.active.append(['Point', 'Text']); book.active.append([1, 'Smoke']); book.active.append([2, 'Door'])
     data = BytesIO(); book.save(data)
+    preview = client.post('/api/point-lists/preview', data={'point_list_categories':'Fire'}, files={'points_files':('points.xlsx', data.getvalue())}).json()['lists'][0]
     panel = client.post(f'/api/inspections/{inspection}/point-lists', data={
+        'preview_id':preview['preview_id'],
         'point_list_category': 'Fire', 'point_decisions': json.dumps([
-            {'address': 1, 'text': 'Smoke', 'location': 'Lobby', 'accepted': True},
-            {'address': 2, 'text': 'Door', 'location': 'Entry', 'accepted': True},
+            {'source_row':2,'address': 1, 'text': 'Smoke', 'location': 'Lobby', 'accepted': True, 'deleted':False},
+            {'source_row':3,'address': 2, 'text': 'Door', 'location': 'Entry', 'accepted': True, 'deleted':False},
         ]),
     }, files={'points_file': ('points.xlsx', data.getvalue())}).json()['point_list_id']
     store = open_store()
@@ -109,11 +112,11 @@ def test_stale_and_partial_table_saves_retain_mapping_identity_and_source(app_da
                     for m in session.query(PointListEventDate).order_by(PointListEventDate.point_address)]
         assert original[0][2] == 'original-history.xlsx'
     # A stale browser can save a description without deleting a newer accepted event.
-    result = client.post(base + '/accepted-points/save', json={'point_list_id': panel, 'rows': [
+    result = save_points_current(client, base + '/accepted-points/save', json={'point_list_id': panel, 'rows': [
         {'id': points[1], 'text': 'Edited Smoke', 'event_date': ''},
     ]})
     assert result.status_code == 200
-    assert client.post(base + '/accepted-points/save', json={'point_list_id': panel, 'rows': []}).status_code == 200
+    assert save_points_current(client, base + '/accepted-points/save', json={'point_list_id': panel, 'rows': []}).status_code == 200
     with store() as session:
         assert original == [(m.id, m.point_address, m.source_filename, m.event_timestamp)
                             for m in session.query(PointListEventDate).order_by(PointListEventDate.point_address)]
@@ -126,7 +129,7 @@ def test_stale_and_partial_table_saves_retain_mapping_identity_and_source(app_da
 def test_mapped_point_corrections_require_explicit_clear_and_roll_back(app_data, change):
     client, store, base, panel, points, _ = app_data
     accept(client, base, panel)
-    response = client.post(base + '/accepted-points/save', json={'point_list_id': panel, 'rows': [
+    response = save_points_current(client, base + '/accepted-points/save', json={'point_list_id': panel, 'rows': [
         {'id': points[1], 'text': 'Must roll back', **change},
     ]})
     assert response.status_code == 409
@@ -169,7 +172,7 @@ def test_clear_requires_confirmation_and_retains_previous_results_in_audit(app_d
         assert audit.decided_by == user_id
         assert {row['point'] for row in json.loads(audit.details_json)} == {1, 2}
     # After the explicit correction action the technician can enter revised results.
-    assert client.post(base + '/accepted-points/save', json={'point_list_id': panel, 'rows': [
+    assert save_points_current(client, base + '/accepted-points/save', json={'point_list_id': panel, 'rows': [
         {'id': points[1], 'event_date': '2026-10-02 11:00:00'},
     ]}).json()['saved_event_dates'] == 1
 
@@ -184,7 +187,7 @@ def test_panel_deletion_retains_audit_and_blocks_reads_and_writes(app_data):
     assert client.get(base).json()['point_lists'] == []
     assert client.get(base, params={'point_list_id': panel}).status_code == 404
     assert client.post(base + '/export-pdf', json={'point_list_id': panel}).status_code == 404
-    assert client.post(base + '/accepted-points/save', json={'point_list_id': panel, 'rows': []}).status_code == 404
+    assert save_points_current(client, base + '/accepted-points/save', json={'point_list_id': panel, 'rows': []}).status_code == 404
     assert client.patch(base + f'/point-lists/{panel}/points/{points[1]}/highlight', json={'highlighted': True}).status_code == 404
     assert client.post(base + '/event-dates/clear', json={'point_list_id': panel, 'confirmed': True}).status_code == 404
     assert 'error' in accept(client, base, panel).json()

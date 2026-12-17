@@ -280,6 +280,7 @@
   let suppressInspectionDetailsSave = false;
   let inspectionDetailsSaveQueue = Promise.resolve();
   let currentUser = null;
+  let expiredView = null;
   let adminTaskActor = null;
   let tableEditable = false;
   let activePdfTemplateKey = 'nfpa72';
@@ -479,6 +480,7 @@
       const session = await read('/api/auth/me');
       if (!session) return;
       if (!session.authenticated || session.user.force_password_reset) {
+        expiredView = {screen: currentScreen, userId: currentUser?.id};
         currentUser = session.user || null; updateUserChrome();
         document.querySelectorAll('.modal.open').forEach((item) => item.classList.remove('open'));
         showScreen('login');
@@ -1075,15 +1077,16 @@
           const save = (async () => {
             try {
               const response = await fetch(`/api/inspections/${inspectionId}/checklist/${task.id}${formId ? "?nfpa_form_id="+encodeURIComponent(formId) : ""}`, {
-                method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }),
+                method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value, expected_revision: task.revision }),
               });
               const result = await response.json();
               if (!response.ok) throw new Error(taskError(result, 'Saving checklist value failed.'));
+              task.revision = result.revision;
               fieldBaselines.set(control, value);
               if (currentInspectionId === inspectionId) checklistMessage.textContent = `${({store_data:'Store Data',nfpa72:'NFPA 72',compliance:'Compliance'})[task.section || 'compliance']} saved.`;
               return true;
             } catch (error) {
-              if (checkbox) control.value = previous;
+              // Keep the private answer on conflict or connection failure.
               if (currentInspectionId === inspectionId) checklistMessage.textContent = error.message;
               return false;
             } finally {
@@ -1610,6 +1613,7 @@
     data.append('point_list_category', category);
     data.append('points_file', file);
     data.append('point_decisions', decisionField.value || '[]');
+    data.append('preview_id', previewLists[selectedListIndex]?.preview_id || '');
 
     const response = await fetch(`/api/inspections/${currentInspectionId}/point-lists`, {
       method: 'POST',
@@ -1617,7 +1621,9 @@
     });
     const result = await response.json();
     if (!response.ok || result.error) {
+      if (response.status === 409) previewInputSignature = null;
       message.textContent = result.error || result.detail || 'Adding Points List failed.';
+      summary.textContent = message.textContent;
       return false;
     }
 
@@ -2139,6 +2145,7 @@
     }
 
     await saveInspectionDetails();
+    if (Object.values(detailFields()).some(control => fieldBaselines.get(control) !== controlValue(control))) return;
 
     if (currentPointListId) {
       const rows = buildEditableRowsSnapshot();
@@ -2384,7 +2391,7 @@
     const response = await fetch(`/api/inspections/${inspectionId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({...payload, expected: Object.fromEntries(Object.keys(payload).map(key => [key, fieldBaselines.get(detailFields()[key]) ?? '']))}),
     });
     const result = await response.json();
     if (!response.ok || result.error) {
@@ -2416,14 +2423,16 @@
       const point = inspectionPoints.find((item) => String(item.id) === row.id);
       const baseline = point?.serverValues || {};
       const change = { id: row.id };
+      const expected = {};
       for (const key of ['text', 'address', 'location', 'event_date']) {
         if (String(row[key] ?? '') === String(baseline[key] ?? '')) continue;
         if (key === 'event_date' && baseline.event_date && !row.event_date) {
           return { error: 'Use Clear Signals to explicitly clear accepted test results.' };
         }
         change[key] = row[key];
+        expected[key] = baseline[key] ?? '';
       }
-      if (Object.keys(change).length > 1) changes.push(change);
+      if (Object.keys(change).length > 1) changes.push({...change, expected});
     }
     const response = await fetch(`/api/inspections/${currentInspectionId}/accepted-points/save`, {
       method: 'POST',
@@ -2537,6 +2546,7 @@
       const row = document.createElement('tr');
       row.className = item.accepted ? 'accepted-row' : 'review-row';
       row.dataset.address = item.address ?? '';
+      row.dataset.sourceRow = item.source_row;
       row.dataset.reason = item.reason ?? '';
       const point = document.createElement('td');
       point.textContent = item.address ?? '';
@@ -2568,10 +2578,11 @@
 
   function rowDecisions(rows, sourceFilename) {
     return rows.map((item) => ({
+      source_row: item.source_row,
       address: item.address ?? null,
       text: item.text ?? '',
       accepted: item.accepted === true,
-      deleted: false,
+      deleted: item.deleted === true,
       reason: item.reason || 'technician review',
       source_filename: sourceFilename || '',
     }));
@@ -2579,6 +2590,7 @@
 
   function renderedRows() {
     return [...body.querySelectorAll('tr')].map((row) => ({
+      source_row: Number(row.dataset.sourceRow),
       address: row.dataset.address ? Number(row.dataset.address) : null,
       text: row.querySelector('.review-description').value,
       accepted: row.querySelector('.review-status').dataset.accepted === 'true',
@@ -2634,7 +2646,9 @@
       return;
     }
     await loadInspections();
-    showScreen('home');
+    if (expiredView && expiredView.userId === currentUser.id) showScreen(expiredView.screen);
+    else {currentInspectionId = null; showScreen('home');}
+    expiredView = null;
     loginMessage.textContent = '';
     loginForm.reset();
   });
@@ -2949,7 +2963,7 @@
     }
     const response = await fetch('/api/point-lists/preview', { method: 'POST', body: data });
     const result = await response.json();
-    if (result.error) { message.textContent = result.error; return; }
+    if (!response.ok || result.error) { message.textContent = taskError(result, 'Preview failed. Sign in again if your session expired.'); return; }
     previewLists = result.lists || [{
       filename: result.filename,
       category: '',
@@ -2977,7 +2991,11 @@
     event.preventDefault();
     event.stopImmediatePropagation();
     for (const row of [...body.querySelectorAll('tr')]) {
-      if (row.querySelector('.review-status').dataset.accepted !== 'true') row.remove();
+      if (row.querySelector('.review-status').dataset.accepted !== 'true') {
+        const selected = previewLists[selectedListIndex];
+        (selected.deletedRows ||= []).push({source_row: Number(row.dataset.sourceRow), address: row.dataset.address ? Number(row.dataset.address) : null, text: row.querySelector('.review-description').value, accepted: false, deleted: true, reason: 'Deleted during review'});
+        row.remove();
+      }
     }
   }
 
@@ -2998,7 +3016,7 @@
       message.textContent = 'Delete all Review rows or mark them Accepted before saving decisions.';
       return;
     }
-    const selectedDecisions = rowDecisions(selected.rows, selected.filename);
+    const selectedDecisions = rowDecisions([...selected.rows, ...(selected.deletedRows || [])], selected.filename);
     decisionField.value = JSON.stringify(selectedDecisions);
     const added = await addPointsListToInspection();
     if (!added) {

@@ -1,3 +1,4 @@
+from current_requests import patch_current
 """Form isolation, legacy retention, and administrator-owned field help."""
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -13,7 +14,7 @@ def test_named_forms_keep_answers_and_type_mapping(task_app):
     task = add_task(client, 'Service reference', section='nfpa72', input_type='textbox')
     shared = add_task(client, 'Shared compliance', input_type='textbox')
     base = f'/api/inspections/{ident}'
-    assert client.patch(f'{base}/checklist/{task["id"]}', json={'value':'Original'}).status_code == 200
+    assert patch_current(client, f'{base}/checklist/{task["id"]}', json={'value':'Original'}).status_code == 200
     assert client.post(base+'/nfpa-forms', json={'name':'Other','category':'Unknown'}).status_code == 422
     form = client.post(base+'/nfpa-forms', json={'name':'Fuel station', 'category':'Gas Station'}).json()
     assert form['category'] == 'Gas Station'
@@ -21,8 +22,8 @@ def test_named_forms_keep_answers_and_type_mapping(task_app):
     suffix = '?nfpa_form_id='+form['id']
     rows = client.get(base+'/checklist'+suffix).json()['tasks']
     assert next(r for r in rows if r['id']==task['id'])['value'] == ''
-    assert client.patch(f'{base}/checklist/{task["id"]}'+suffix, json={'value':'Second'}).status_code == 200
-    assert client.patch(f'{base}/checklist/{shared["id"]}'+suffix, json={'value':'Shared'}).status_code == 200
+    assert patch_current(client, f'{base}/checklist/{task["id"]}'+suffix, json={'value':'Second'}).status_code == 200
+    assert patch_current(client, f'{base}/checklist/{shared["id"]}'+suffix, json={'value':'Shared'}).status_code == 200
     rows = client.get(base+'/checklist').json()['tasks']
     assert {r['text']:r['value'] for r in rows} == {'Service reference':'Original','Shared compliance':'Shared'}
     changed = client.put(base+'/nfpa-forms/original', json={'name':'Main fire panel','category':'Fire'})
@@ -87,7 +88,7 @@ def test_existing_checklist_column_migration_preserves_answers(task_app):
     client, store = task_app
     ident = make_inspection(client)
     task = add_task(client, 'Legacy model', section='nfpa72', input_type='textbox')
-    assert client.patch(f'/api/inspections/{ident}/checklist/{task["id"]}',json={'value':'Retained'}).status_code==200
+    assert patch_current(client, f'/api/inspections/{ident}/checklist/{task["id"]}',json={'value':'Retained'}).status_code==200
     with store.kw['bind'].begin() as connection:
         connection.execute(text('ALTER TABLE inspection_checklist_decisions DROP COLUMN nfpa_form_id'))
     migrated = open_store()

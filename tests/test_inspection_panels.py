@@ -9,9 +9,11 @@ from test_inspection_tasks import task_app, make_inspection
 def upload(client, url, number, category='Fire'):
     book = Workbook(); book.active.append(['Point', 'Text']); book.active.append([1, 'Smoke'])
     data = io.BytesIO(); book.save(data)
+    preview = client.post('/api/point-lists/preview', data={'point_list_categories': category}, files={'points_files': ('synthetic.xlsx', data.getvalue())}).json()['lists'][0]
     return client.post(url + '/point-lists', data={
+        'preview_id': preview['preview_id'],
         'panel_number': number, 'point_list_category': category,
-        'point_decisions': json.dumps([{'address': 1, 'text': 'Smoke', 'accepted': True}]),
+        'point_decisions': json.dumps([{'source_row': 2, 'address': 1, 'text': 'Smoke', 'accepted': True, 'deleted': False}]),
     }, files={'points_file': ('synthetic.xlsx', data.getvalue())})
 
 
@@ -74,8 +76,8 @@ def test_panel_nfpa_toggle_retains_answers_and_tracks_type(task_app):
     panels = result.json()['panels']; first, second = [p['nfpa_form_id'] for p in panels]
     assert first and second and first != second
     task = client.post('/api/admin/inspection-tasks',json={'text':'NFPA panel serial','section':'nfpa72','input_type':'textbox'}).json()['task']
-    assert client.patch(url+f'/checklist/{task["id"]}?nfpa_form_id={first}',json={'value':'Serial A'}).status_code == 200
-    assert client.patch(url+f'/checklist/{task["id"]}?nfpa_form_id={second}',json={'value':'Serial B'}).status_code == 200
+    assert client.patch(url+f'/checklist/{task["id"]}?nfpa_form_id={first}',json={'value':'Serial A', 'expected_revision': next(t['revision'] for t in client.get(url+f'/checklist?nfpa_form_id={first}').json()['tasks'] if t['id']==task['id'])}).status_code == 200
+    assert client.patch(url+f'/checklist/{task["id"]}?nfpa_form_id={second}',json={'value':'Serial B', 'expected_revision': next(t['revision'] for t in client.get(url+f'/checklist?nfpa_form_id={second}').json()['tasks'] if t['id']==task['id'])}).status_code == 200
     off = [{**panels[0], 'nfpa72':False},panels[1]]
     panels = client.put(url+'/panels',json={'expected_panels':panels,'panels':off}).json()['panels']
     forms = client.get(url+'/nfpa-forms').json()['forms']
@@ -110,4 +112,4 @@ def test_retired_nfpa_equipment_inputs_resolve_from_panel(task_app):
         rows = client.get(url+f'/checklist?nfpa_form_id={form}').json()['tasks']
         row = next(row for row in rows if row['id']==task['id'])
         assert row['panel_field']==key and row['value']==value
-        assert client.patch(url+f'/checklist/{task["id"]}?nfpa_form_id={form}',json={'value':'Duplicate'}).status_code == 409
+        assert client.patch(url+f'/checklist/{task["id"]}?nfpa_form_id={form}',json={'value':'Duplicate','expected_revision':row['revision']}).status_code == 409

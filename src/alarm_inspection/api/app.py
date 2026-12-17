@@ -71,6 +71,13 @@ def create_app():
         request.state.current_user = user
         return await call_next(request)
 
+    from alarm_inspection.api.readiness import Readiness
+    readiness = Readiness(store)
+
+    @app.get('/ready')
+    def ready():
+        return readiness.response()
+
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}

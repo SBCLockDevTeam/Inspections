@@ -1,5 +1,9 @@
 # Decision Log
 
+## December 17, 2026 — Resolve review findings 1, 2, 6, 7, 8 and 9
+
+Block address reassignment into retained accepted evidence. Bind explicit complete upload reviews to expiring server-owned previews. Reject edits without concurrency preconditions; preserve private browser drafts through conflicts and same-user reauthentication. Use 24-hour server sessions. Stop writing preview workbooks to disk and provide conservative legacy cleanup. Separate readiness from liveness and use readiness for deployment checks. These changes require refreshed clients; legacy create-with-upload is retired rather than retaining a validation bypass. Verify locally before production approval.
+
 ## December 15, 2026 — Friendly panel display names
 
 Panel display names use `Panel Type - Store Number - City` across Panel, Points, linked NFPA 72 sections and PDF panel selection. Names follow saved type/location changes. Internal identifiers and original upload filenames remain unchanged for linking and audit, but are not displayed as panel names.

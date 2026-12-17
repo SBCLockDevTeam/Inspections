@@ -8,7 +8,9 @@ from uuid import uuid4
 from fastapi import Body, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, StrictBool, StrictStr
 
+from alarm_inspection.api.conflicts import lock_inspection, check_expected
 from alarm_inspection.api.audit import record_decision
+from alarm_inspection.api.review_integrity import approve_preview
 from alarm_inspection.api.common import as_bool, ensure_inspection_upload_dir, format_event_date, parse_saved_timestamp
 from alarm_inspection.domain.points import normalize_point
 from alarm_inspection.domain.panels import inspection_panels, empty_panel
@@ -114,6 +116,7 @@ def register_point_workflow_routes(router, store) -> None:
         panel_number: int | None = Form(default=None),
         points_file: UploadFile = File(...),
         point_decisions: str = Form("[]"),
+        preview_id: str = Form(...),
     ) -> dict:
         filename = Path(points_file.filename or "points.xlsx").name
         if not filename.lower().endswith(".xlsx"):
@@ -126,6 +129,8 @@ def register_point_workflow_routes(router, store) -> None:
 
         if not isinstance(decisions_to_store, list) or not decisions_to_store:
             return {"error": "Review decisions are required before adding a Points List."}
+        if any(not isinstance(item, dict) for item in decisions_to_store):
+            raise HTTPException(422, "Invalid review decisions.")
         if any(
             as_bool(item.get("accepted"), default=False) is False and as_bool(item.get("deleted"), default=False) is False
             for item in decisions_to_store
@@ -161,6 +166,8 @@ def register_point_workflow_routes(router, store) -> None:
                 point_list_category = resolve_panel_type(session, point_list_category)
             except ValueError as exc:
                 return {"error": str(exc)}
+            approval = approve_preview(session, request.state.current_user.id, preview_id,
+                                       point_list_category, content, decisions_to_store)
             target_dir = ensure_inspection_upload_dir(inspection_id)
             stamped = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
             stored_name = f"{stamped}-{uuid4()}-{filename}"
@@ -182,7 +189,7 @@ def register_point_workflow_routes(router, store) -> None:
             panels[slot]['category'] = point_list_category
             inspection.panels_json = json.dumps(panels)
             record_decision(session, request, inspection_id, point_list_id, 'panel_points_uploaded',
-                            {'panel_number': slot + 1, 'filename': stored_name, 'category': point_list_category})
+                            {'panel_number': slot + 1, 'filename': stored_name, 'category': point_list_category, **approval})
             now = datetime.now(timezone.utc)
             session.add(
                 PointList(
@@ -295,6 +302,7 @@ def register_point_workflow_routes(router, store) -> None:
             raise HTTPException(status_code=400, detail="point_list_id and a rows list are required.")
         updated_rows = saved_event_dates = ignored_rows = 0
         with store.begin() as session:
+            lock_inspection(session, inspection_id)
             panel = session.query(PointList).filter(
                 PointList.inspection_id == inspection_id, PointList.id == point_list_id,
                 PointList.deleted_at.is_(None),
@@ -309,15 +317,20 @@ def register_point_workflow_routes(router, store) -> None:
                 inspection_id=inspection_id, point_list_id=point_list_id,
             ).all()}
             for row in rows:
-                if not isinstance(row, dict) or row.get("id") not in decisions_by_id:
-                    ignored_rows += 1
-                    continue
+                if not isinstance(row, dict):
+                    raise HTTPException(422, 'Invalid point edit.')
+                if row.get('id') not in decisions_by_id:
+                    raise HTTPException(409, 'A point was deleted or changed. Reload the Points List before saving.')
                 decision = decisions_by_id[row["id"]]
+                changed = {key: getattr(decision, key) for key in ('address', 'text', 'location') if key in row}
+                if 'event_date' in row:
+                    changed['event_date'] = format_event_date(mappings[decision.address].event_timestamp) if decision.address in mappings else ''
+                check_expected(row.get('expected'), changed)
                 before = {"address": decision.address, "text": decision.text, "location": decision.location}
                 address = normalize_point(row.get("address", decision.address))
                 if address is None or not 1 <= address <= 255:
                     raise HTTPException(status_code=400, detail="Point addresses must be between 1 and 255.")
-                if address != decision.address and decision.address in mappings:
+                if address != decision.address and (decision.address in mappings or address in mappings):
                     raise HTTPException(status_code=409, detail="Clear accepted test results explicitly before changing a mapped point address.")
                 decision.address = address
                 if "text" in row:

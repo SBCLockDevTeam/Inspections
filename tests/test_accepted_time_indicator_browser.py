@@ -1,3 +1,4 @@
+from current_requests import save_points_current
 """Accepted time checks are visible on phones, live, and absent from print."""
 import asyncio
 import os
@@ -53,7 +54,7 @@ def test_saved_time_indicator_mobile_print_and_live_edit(browser_app):
                 await playwright.expect(cells.nth(2)).to_have_text('')
                 await rows.nth(2).locator('input').nth(0).fill('Local draft')
                 # Another device saves a location and accepted timestamp during edit mode.
-                response = client.post(f'/api/inspections/{inspection}/accepted-points/save', json={
+                response = save_points_current(client, f'/api/inspections/{inspection}/accepted-points/save', json={
                     'point_list_id': panel, 'rows': [{'id': ids[1], 'location': 'Remote location', 'event_date': '2026-10-01 10:00:00'}]})
                 assert response.status_code == 200
                 await playwright.expect(cells.nth(1)).to_have_text('✓', timeout=12000)

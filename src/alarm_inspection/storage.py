@@ -22,6 +22,16 @@ class Base(DeclarativeBase):
     pass
 
 
+class PointListPreview(Base):
+    __tablename__ = 'point_list_previews'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    category: Mapped[str] = mapped_column(String(40))
+    sha256: Mapped[str] = mapped_column(String(64))
+    rows_json: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
 class Inspection(Base):
     __tablename__ = "inspections"
 

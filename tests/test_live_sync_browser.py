@@ -84,14 +84,14 @@ def test_shared_changes_reach_other_sessions_without_reloading(tmp_path, monkeyp
                 assert await b.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
                 await b.set_viewport_size({'width': 1280, 'height': 900})
 
-                await a.request.patch(base + f'/api/inspections/{inspection_id}', data={'address': 'Changed remotely'})
+                await a.request.patch(base + f'/api/inspections/{inspection_id}', data={'address': 'Changed remotely', 'expected': {'address': 'Original'}})
                 await playwright.expect(b.locator('#inspection-address')).to_have_value('Changed remotely', timeout=12000)
                 await playwright.expect(b.locator('#inspection-inspector')).to_have_value('Original inspector')
                 async with a.expect_response(lambda r: '/highlight' in r.url and r.request.method == 'PATCH'):
                     await cell_a.dblclick()
                 await playwright.expect(cell_b).to_have_attribute('aria-pressed', 'false', timeout=12000)
                 await playwright.expect(cell_b.locator('input')).to_have_value('Unsaved local device')
-                await a.request.post(base + f'/api/inspections/{inspection_id}/accepted-points/save', data={'point_list_id': list_id, 'rows': [{'id': point_id, 'address': '1', 'text': 'Smoke', 'location': 'Remote location', 'event_date': ''}]})
+                await a.request.post(base + f'/api/inspections/{inspection_id}/accepted-points/save', data={'point_list_id': list_id, 'rows': [{'id': point_id, 'location': 'Remote location', 'expected': {'location': 'Lobby'}}]})
                 await playwright.expect(b.locator('#accepted-points-body tr td').nth(3).locator('input')).to_have_value('Remote location', timeout=12000)
                 await playwright.expect(cell_b.locator('input')).to_have_value('Unsaved local device')
                 await a.click('#inspection-tab-compliance');await a.locator('#inspection-checklist input[data-checklist-choice="Yes"]').check()
@@ -123,7 +123,9 @@ def test_shared_changes_reach_other_sessions_without_reloading(tmp_path, monkeyp
                 from openpyxl import Workbook
                 workbook = Workbook(); workbook.active.append(['Point', 'Description']); workbook.active.append([2, 'New shared point'])
                 upload = io.BytesIO(); workbook.save(upload)
-                added = await a.request.post(base + f'/api/inspections/{created_id}/point-lists', multipart={'point_list_category': 'Fire', 'point_decisions': json.dumps([{'address': 2, 'text': 'New shared point', 'accepted': True}]), 'points_file': {'name': 'shared.xlsx', 'mimeType': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'buffer': upload.getvalue()}})
+                preview = await a.request.post(base+'/api/point-lists/preview', multipart={'point_list_categories':'Fire','points_files':{'name':'shared.xlsx','mimeType':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','buffer':upload.getvalue()}})
+                preview_id = (await preview.json())['lists'][0]['preview_id']
+                added = await a.request.post(base + f'/api/inspections/{created_id}/point-lists', multipart={'preview_id':preview_id,'point_list_category': 'Fire', 'point_decisions': json.dumps([{'source_row':2,'address': 2, 'text': 'New shared point', 'accepted': True,'deleted':False}]), 'points_file': {'name': 'shared.xlsx', 'mimeType': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'buffer': upload.getvalue()}})
                 assert added.ok
                 await playwright.expect(b.locator('.device-type-cell')).to_have_text('New shared point', timeout=12000)
                 async with b.expect_response(lambda r: '/highlight' in r.url and r.request.method == 'PATCH') as response:

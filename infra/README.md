@@ -73,7 +73,7 @@ remain readable. Back up both PostgreSQL and the uploads volume; do not use Comp
 5. Create `.env.inspections` on the server.
 6. Run `docker compose -p inspections -f compose.production.yaml pull`.
 7. Run `docker compose -p inspections -f compose.production.yaml up -d`.
-8. Verify `/health` locally on port 18080 before changing the reverse proxy.
+8. Verify `/ready` (dependencies) and `/health` (liveness) locally on port 18080 before changing the reverse proxy.
 9. Configure the new hostname or path and TLS.
 10. Run a smoke test with sanitized fixture files.
 
@@ -115,3 +115,5 @@ volume. Verify HTTPS health, the served page, a trusted certificate, and unchang
 serviceflow container IDs after deployment. To roll back the cutover, restore the
 previous bind/cookie values in the private environment and recreate only the
 inspections API; do not remove its database or uploads volumes.
+
+For deployments, require HTTP 200 from `/ready`; `/health` alone does not verify the database or upload storage. Preview cleanup: run `python -m alarm_inspection.preview_cleanup` inside the API container to inspect expired unreferenced legacy copies, then `--apply` to remove them. Never purge the uploads volume.

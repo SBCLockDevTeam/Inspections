@@ -1,3 +1,4 @@
+from current_requests import patch_current
 """Saving and deleting inspections must preserve lifecycle and audit boundaries."""
 import pytest
 pytest.importorskip("fastapi")
@@ -66,7 +67,7 @@ def test_delete_hides_inspection_preserves_audit_and_blocks_changes(inspection_a
     assert client.delete(f"/api/inspections/{inspection_id}").json()["status"] == "deleted"
     assert client.get("/api/inspections").json() == []
     assert client.get(f"/api/inspections/{inspection_id}").status_code == 404
-    assert client.patch(f"/api/inspections/{inspection_id}", json={"address": "changed"}).status_code == 404
+    assert patch_current(client, f"/api/inspections/{inspection_id}", json={"address": "changed"}).status_code == 404
     assert client.post(f"/api/inspections/{inspection_id}/export-pdf", json={}).status_code == 404
     with store() as session:
         assert session.get(Inspection, inspection_id).status == "deleted"
@@ -81,7 +82,7 @@ def test_delete_hides_inspection_preserves_audit_and_blocks_changes(inspection_a
 def test_name_updates_with_details_and_start_date(inspection_app):
     client, _, _ = inspection_app
     inspection_id = client.post("/api/inspections/blank", json=new_inspection()).json()["id"]
-    result = client.patch(f"/api/inspections/{inspection_id}", json={
+    result = patch_current(client, f"/api/inspections/{inspection_id}", json={
         "store_number": "0042", "city": "virginia beach", "state": "va", "start_date": "2027-01-02",
     }).json()
     assert result["name"] == "0042-Virginia Beach-VA-01-2027"
@@ -91,7 +92,7 @@ def test_name_updates_with_details_and_start_date(inspection_app):
 def test_invalid_location_edit_preserves_existing_name(inspection_app):
     client, _, _ = inspection_app
     inspection_id = client.post("/api/inspections/blank", json=new_inspection()).json()["id"]
-    assert "error" in client.patch(f"/api/inspections/{inspection_id}", json={"state": "XX"}).json()
+    assert "error" in patch_current(client, f"/api/inspections/{inspection_id}", json={"state": "XX"}).json()
     assert client.get(f"/api/inspections/{inspection_id}").json()["name"] == "1234-Norfolk-VA-10-2026"
 
 
@@ -102,12 +103,12 @@ def test_due_date_round_trip_edit_clear_and_validation(inspection_app, initial):
     assert saved.status_code == 200
     url = f"/api/inspections/{saved.json()['id']}"
     assert client.get(url).json()["due_date"] == (initial or None)
-    assert client.patch(url, json={"due_date": "2026-12-01"}).json()["due_date"] == "2026-12-01"
-    assert client.patch(url, json={"inspector_name": "Updated"}).json()["due_date"] == "2026-12-01"
-    assert client.patch(url, json={"due_date": "invalid"}).status_code == 422
+    assert patch_current(client, url, json={"due_date": "2026-12-01"}).json()["due_date"] == "2026-12-01"
+    assert patch_current(client, url, json={"inspector_name": "Updated"}).json()["due_date"] == "2026-12-01"
+    assert patch_current(client, url, json={"due_date": "invalid"}).status_code == 422
     assert client.get(url).json()["due_date"] == "2026-12-01"
     assert client.get("/api/inspections").json()[0]["due_date"] == "2026-12-01"
-    assert client.patch(url, json={"due_date": ""}).json()["due_date"] is None
+    assert patch_current(client, url, json={"due_date": ""}).json()["due_date"] is None
     assert client.get(url).json()["due_date"] is None
 
 

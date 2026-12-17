@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from pathlib import Path
 import re
-from typing import Iterable
+from typing import BinaryIO, Iterable
 
 from alarm_inspection.domain.points import decide_point, normalize_point
 
@@ -150,20 +150,22 @@ def normalize_rows(rows: Iterable[list[object]]) -> list[NormalizedPoint]:
     return output
 
 
-def parse_xlsx(path: str | Path) -> list[dict]:
+def parse_xlsx(path: str | Path | BinaryIO) -> list[dict]:
     """Read the first usable worksheet and return normalized decisions."""
     from openpyxl import load_workbook
 
     workbook = load_workbook(path, read_only=True, data_only=True)
-    last_error: ValueError | None = None
-    for worksheet in workbook.worksheets:
-        rows = [list(row) for row in worksheet.iter_rows(values_only=True)]
-        try:
-            normalized = normalize_rows(rows)
-        except ValueError as exc:
-            last_error = exc
-            continue
-        if normalized:
-            return [asdict(item) for item in normalized]
-    raise last_error or ValueError("No point rows were found in the workbook")
-
+    try:
+        last_error: ValueError | None = None
+        for worksheet in workbook.worksheets:
+            rows = [list(row) for row in worksheet.iter_rows(values_only=True)]
+            try:
+                normalized = normalize_rows(rows)
+            except ValueError as exc:
+                last_error = exc
+                continue
+            if normalized:
+                return [asdict(item) for item in normalized]
+        raise last_error or ValueError("No point rows were found in the workbook")
+    finally:
+        workbook.close()

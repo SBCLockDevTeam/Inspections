@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, StrictBool, StrictStr, field_validator, m
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
+from alarm_inspection.api.conflicts import lock_inspection, checklist_revision
 from alarm_inspection.api.auth_support import require_admin
 from alarm_inspection.inspection_fields import native_fields, save_native_field, definition_lock
 from alarm_inspection.domain.inspection_fields import validate_native_default
@@ -63,6 +64,7 @@ class TaskUpdate(BaseModel):
 
 
 class ChecklistUpdate(BaseModel):
+    expected_revision: StrictStr
     completed: StrictBool | None = None
     value: StrictStr | None = Field(default=None, max_length=2000)
 
@@ -242,7 +244,7 @@ def create_checklist_router(store):
                 panel_field, panel_value = equipment_value(inspection, nfpa_form_id, task)
                 value = panel_value if panel_value is not None else effective_answer(task, decision)
                 completed = bool(value.strip())
-                rows.append({**serialize_task(task), "completed": completed, "value": value, "panel_field": panel_field,
+                rows.append({**serialize_task(task), "revision": checklist_revision(task, decision), "completed": completed, "value": value, "panel_field": panel_field,
                              "default_applied": panel_value is None and decision is None and bool(value),
                              "previous_type": decision.input_type if decision and not same_type else None,
                              "removed_choice": bool(value and task.input_type == "dropdown" and value not in json.loads(task.options_json or "[]"))})
@@ -252,7 +254,7 @@ def create_checklist_router(store):
     def update_checklist(inspection_id: str, task_id: str, payload: ChecklistUpdate, request: Request, nfpa_form_id: str = ""):
         from alarm_inspection.nfpa_forms import validate_form
         with store.begin() as session:
-            check_inspection(session, inspection_id)
+            lock_inspection(session, inspection_id)
             task = session.get(InspectionTask, task_id)
             if task is None or not task.active:
                 raise HTTPException(status_code=404, detail="Active task not found.")
@@ -262,19 +264,26 @@ def create_checklist_router(store):
                 raise HTTPException(404, str(exc)) from exc
             if equipment_field(task):
                 raise HTTPException(409, "Maintain Model and Firmware on the Panel tab.")
+            scope = nfpa_form_id if task.section == 'nfpa72' else ''
+            latest = session.query(InspectionChecklistDecision).filter_by(inspection_id=inspection_id,
+                task_id=task_id, nfpa_form_id=scope).order_by(InspectionChecklistDecision.decided_at.desc(), InspectionChecklistDecision.id.desc()).first()
+            if payload.expected_revision != checklist_revision(task, latest):
+                raise HTTPException(409, 'This answer or its definition changed. Your edit is retained; reload and reconcile before saving.')
             options = json.loads(task.options_json or "[]")
             try:
                 completed, value = validate_answer(task.input_type, payload.completed, payload.value, options)
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
-            session.add(InspectionChecklistDecision(
+            decision = InspectionChecklistDecision(
                 id=str(uuid4()), inspection_id=inspection_id, task_id=task.id, task_text=task.text,
                 nfpa_form_id=nfpa_form_id if task.section == "nfpa72" else "",
                 input_type=task.input_type, value=value,
                 options_json=json.dumps(CHECKBOX_CHOICES) if task.input_type == "checkbox" else task.options_json,
                 completed=completed, decided_by=request.state.current_user.id,
                 decided_at=datetime.now(timezone.utc),
-            ))
-        return {"task_id": task_id, "completed": completed, "value": value, "status": "saved"}
+            )
+            session.add(decision)
+            revision = checklist_revision(task, decision)
+        return {"task_id": task_id, "completed": completed, "value": value, "status": "saved", "revision": revision}
 
     return router

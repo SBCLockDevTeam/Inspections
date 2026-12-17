@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import os
 import secrets
 from uuid import uuid4
@@ -41,7 +41,7 @@ def create_router(store) -> APIRouter:
                     user_id=user.id,
                     session_token=token,
                     created_at=now,
-                    expires_at=now.replace(hour=23, minute=59, second=59, microsecond=0),
+                    expires_at=now + timedelta(hours=24),
                 )
             )
             response = JSONResponse(content={"user": serialize_user(user)})

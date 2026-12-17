@@ -102,22 +102,30 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                 await playwright.expect(b.locator('#checklist-progress')).to_have_text('1 of 2 complete')
                 await b.locator(checkbox).check()
                 await playwright.expect(c.locator(checkbox)).to_be_checked(timeout=12000)
-                # Failed saves restore the last saved selection and keep the boxes usable.
+                # Failed saves preserve the private selection and keep the boxes usable.
                 async def reject_checkbox(route):
                     await route.fulfill(status=422,json={'detail':'Test save failure'})
                 await b.route('**/checklist/'+ids['Restore system'],reject_checkbox)
                 await b.locator(choices+'-no').check()
                 await playwright.expect(b.locator('#checklist-message')).to_have_text('Test save failure')
-                await playwright.expect(b.locator(checkbox)).to_be_checked()
-                await playwright.expect(b.locator(choices+'-no')).not_to_be_checked()
+                await playwright.expect(b.locator(checkbox)).not_to_be_checked()
+                await playwright.expect(b.locator(choices+'-no')).to_be_checked()
                 await playwright.expect(b.locator(checkbox)).to_be_enabled()
                 await b.unroute('**/checklist/'+ids['Restore system'],reject_checkbox)
+                await b.locator(checkbox).check()  # Explicitly restore the last saved choice.
                 await c.click('#inspection-tab-nfpa72');await c.fill(text,'Private draft')
                 await b.click('#inspection-tab-nfpa72');await b.fill(text,'Shared value'); await b.locator(text).press('Tab')
                 await asyncio.sleep(3.5)
                 await playwright.expect(c.locator(text)).to_have_value('Private draft')
-                # Header Save flushes the local text before reopening the inspection.
+                # Header Save rejects stale answers and preserves the private draft.
                 await c.click('#save-all-inspection')
+                await playwright.expect(c.locator('#checklist-message')).to_contain_text('changed')
+                await playwright.expect(c.locator(text)).to_have_value('Private draft')
+                await playwright.expect(b.locator(text)).to_have_value('Shared value')
+                # Explicitly review the current saved answer before applying the private value.
+                await c.reload();await c.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection_id}"]').click()
+                await c.click('#inspection-tab-nfpa72');await playwright.expect(c.locator(text)).to_have_value('Shared value')
+                await c.fill(text,'Private draft');await c.locator(text).press('Tab')
                 await playwright.expect(b.locator(text)).to_have_value('Private draft',timeout=12000)
                 # Returning to administration must not expose stale rows during its request.
                 await a.click('#back-home-from-admin')

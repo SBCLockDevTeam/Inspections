@@ -3,10 +3,10 @@ from __future__ import annotations
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, File, Form, UploadFile, Request
 
 from alarm_inspection.api.common import UPLOAD_ROOT
-from alarm_inspection.intake.points_list import parse_xlsx
+from alarm_inspection.api.review_integrity import create_preview
 from alarm_inspection.api.panel_types import resolve_panel_type
 from alarm_inspection.storage import PanelType
 
@@ -22,6 +22,7 @@ def create_router(store) -> APIRouter:
 
     @router.post("/preview")
     async def preview_points_list(
+        request: Request,
         points_files: list[UploadFile] = File(...),
         point_list_categories: list[str] = Form(default=[]),
     ) -> dict:
@@ -39,16 +40,17 @@ def create_router(store) -> APIRouter:
             filename = Path(points_file.filename or f"points-{index + 1}.xlsx").name
             if not filename.lower().endswith(".xlsx"):
                 return {"error": "The first parser supports XLSX files; PDF and legacy XLS need a separate adapter."}
-            preview_path = UPLOAD_ROOT / f"preview-{uuid4()}-{filename}"
-            preview_path.parent.mkdir(parents=True, exist_ok=True)
-            preview_path.write_bytes(await points_file.read())
+            content = await points_file.read()
             try:
-                rows = parse_xlsx(preview_path)
-            except ValueError as exc:
-                return {"error": f"{filename}: {exc}"}
+                with store.begin() as session:
+                    preview_id, rows = create_preview(session, request.state.current_user.id,
+                        point_list_categories[index] if point_list_categories else '', content)
+            except Exception:
+                return {"error": f"{filename}: unable to parse a valid Points List workbook."}
             previews.append(
                 {
                     "filename": filename,
+                    "preview_id": preview_id,
                     "category": point_list_categories[index] if point_list_categories else "",
                     "accepted": sum(row["accepted"] for row in rows),
                     "rejected": sum(not row["accepted"] for row in rows),
