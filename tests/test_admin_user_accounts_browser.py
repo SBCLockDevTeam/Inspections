@@ -31,14 +31,23 @@ def test_admin_user_controls_and_login(category_browser_app, panel_app):
                 await page.click('#admin-tab-points')
                 points = page.locator('#admin-panel-points .help-admin-row')
                 await playwright.expect(points.first).to_be_visible()
+                sizes = """rows => rows.map(row => [row.offsetHeight, row.querySelector('button').offsetHeight])"""
+                point_sizes = {}
                 for width in (390, 1280):
                     await page.set_viewport_size({'width': width, 'height': 900})
+                    point_sizes[width] = await points.evaluate_all(sizes)
                     assert await points.evaluate_all('''rows => rows.every(row => {
                         const center = el => el.getBoundingClientRect().y + el.getBoundingClientRect().height / 2;
                         const button = row.querySelector('button');
                         return Math.abs(center(row.querySelector('input')) - center(button)) < 1
                             && button.offsetHeight <= 32 && row.offsetHeight <= 48;
                     })''')
+                await page.click('#admin-tab-help')
+                help_points = page.locator('#admin-panel-help details').filter(has_text='Points Lists & Events')
+                await playwright.expect(help_points).to_be_visible()
+                for width, expected in point_sizes.items():
+                    await page.set_viewport_size({'width': width, 'height': 900})
+                    assert await help_points.locator('.help-admin-row').evaluate_all(sizes) == expected
                 await page.click('#admin-tab-users')
                 await page.click('#open-admin-add-user')
                 await page.fill('#admin-add-user-id', 'Inspector 42')
