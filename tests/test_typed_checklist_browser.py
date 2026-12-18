@@ -251,17 +251,26 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 await playwright.expect(store_type.locator('.admin-task-default')).to_have_value('Warehouse')
                 await playwright.expect(page.locator('#inspection-tasks-message')).to_be_empty()
                 await page.set_viewport_size({'width': 1280, 'height': 900})
+                state = native.locator('tr[data-task-id="builtin:state"]')
+                await state.locator('.admin-task-default').fill('ZZ')
+                await state.locator('.save-data-task').click()
+                await playwright.expect(state.locator('.task-save-error')).to_contain_text('valid two-letter state')
+                await state.locator('.admin-task-default').fill('VA')
+                await state.locator('.save-data-task').click()
+                await playwright.expect(native.locator('tr[data-task-id="builtin:state"].task-modified')).to_have_count(0)
+                await playwright.expect(state.locator('.task-save-error')).to_be_empty()
                 inspector = native.locator('tr[data-task-id="builtin:inspector_name"]')
                 await inspector.locator('.admin-task-text').fill('Lead Inspector')
                 await inspector.locator('.admin-task-default').fill('Office technician')
-                await playwright.expect(inspector.locator('.admin-task-type')).to_be_disabled()
-                await playwright.expect(inspector.locator('.delete-data-task')).to_be_disabled()
-                await inspector.locator('.save-data-task').click()
+                await playwright.expect(inspector.locator('.fixed-field-setting').first).to_have_text('Textbox')
+                await playwright.expect(inspector.locator('.delete-data-task')).to_be_hidden()
+                await inspector.locator('.admin-task-default').press('Enter')
+                await playwright.expect(native.locator('tr[data-task-id="builtin:inspector_name"].task-modified')).to_have_count(0)
                 await playwright.expect(page.locator('#inspection-tasks-message')).to_have_text('Task updated.')
-                await playwright.expect(inspector.locator('.delete-data-task')).to_be_disabled()
+                await playwright.expect(inspector.locator('.delete-data-task')).to_be_hidden()
                 await inspector.locator('.task-drag-handle').drag_to(
-                    native.locator('tr[data-task-id="builtin:store_number"] .task-drag-handle'),
-                    target_position={'x': 10, 'y': 5})
+                    native.locator('tr[data-task-id="builtin:store_number"]'),
+                    target_position={'x': 16, 'y': 5})
                 await playwright.expect(native.locator('tbody tr').first).to_have_attribute('data-task-id','builtin:inspector_name')
                 await playwright.expect(native.locator('tr[data-task-id="builtin:start_date"] .admin-task-default')).to_have_attribute('type','date')
 
@@ -273,11 +282,15 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 await group.locator('.add-data-task').click()
                 draft = group.locator('tbody tr').last
                 await draft.locator('.admin-task-text').fill('Panel condition')
+                await playwright.expect(group.locator('thead th')).to_have_text(
+                    ['', 'Label', 'Type', 'Choices', 'Default', 'Active', 'Actions'])
                 await draft.locator('.admin-task-type').select_option('dropdown')
+                await playwright.expect(draft.locator('.toggle-task-choices')).to_have_attribute('aria-expanded', 'true')
                 await draft.locator('.task-option-input').fill('Ready')
                 await draft.locator('.add-task-choice').click(); await draft.locator('.task-option-input').last.fill('Repair')
                 await draft.locator('.admin-task-default').select_option('Ready')
                 await draft.locator('.save-data-task').click(); await playwright.expect(page.locator('#inspection-tasks-message')).to_have_text('Task added.')
+                await playwright.expect(group.locator('tbody tr').last.locator('.save-data-task')).to_be_disabled()
                 for name, value in [('First check','NA'),('Second check','Yes'),('Third check','No')]:
                     await group.locator('.add-data-task').click(); row = group.locator('tbody tr').last
                     await row.locator('.admin-task-text').fill(name)
@@ -297,7 +310,8 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 await playwright.expect(first.locator('.admin-task-text')).to_have_value('Private edited check')
                 await playwright.expect(draft.locator('.admin-task-text')).to_have_value('New draft')
                 # Browser drag persists order while retaining both private edits.
-                await third.locator('.task-drag-handle').drag_to(first.locator('.task-drag-handle'))
+                await third.locator('.task-drag-handle').drag_to(
+                    first, target_position={'x': 16, 'y': 5})
                 await playwright.expect(page.locator('#inspection-tasks-message')).to_have_text('Task order saved.')
                 ordered = (await (await page.request.get(base+'/api/admin/inspection-tasks')).json())['tasks']
                 assert [task['text'] for task in ordered] == ['Panel condition','Third check','First check','Second check']
