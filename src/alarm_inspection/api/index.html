@@ -1187,6 +1187,9 @@ button.inspection-menu-option {
 .help-admin-row [role=status] { grid-column: 1 / -1; font-size: .85rem; }
 #admin-panel-help summary { font-weight: bold; }
 
+#panel-section .panel-count-field { grid-template-columns: max-content clamp(2.75rem, 14vw, 3.5rem); gap: 6px; }
+.panel-count-field label { white-space: nowrap; font-size: clamp(.875rem, 4vw, 1rem); }
+#inspection-panel-count { width: 100%; padding-inline: 8px; min-height: 44px; }
 #panel-section details { border: 1px solid var(--border); border-radius: 8px; margin: 12px 0; padding: 12px; }
 #panel-section summary { cursor: pointer; min-height: 44px; font-weight: 600; text-align: left; }
 
@@ -1464,7 +1467,7 @@ body button:not(.pdf-target) { flex-grow: 0; justify-self: start; align-self: fl
 
 <div id="inspection-tabs" role="tablist" aria-label="Inspection sections"><button type="button" id="inspection-tab-points" role="tab" aria-controls="points-events-section" aria-selected="true" tabindex="0">Points</button><button type="button" id="inspection-tab-panel" role="tab" aria-controls="panel-section" aria-selected="false" tabindex="-1">Panel</button><button type="button" id="inspection-tab-store-data" role="tab" aria-controls="store-data-section" aria-selected="false" tabindex="-1">Store Data</button><button type="button" id="inspection-tab-nfpa72" role="tab" aria-controls="export-form-details-section" aria-selected="false" tabindex="-1">NFPA 72</button><button type="button" id="inspection-tab-compliance" role="tab" aria-controls="checklist-section" aria-selected="false" tabindex="-1">Compliance</button></div>
 <section id="panel-section" class="inspection-section inspection-tab-panel" role="tabpanel" aria-labelledby="inspection-tab-panel" hidden><div class="inspection-section-body">
-<div class="form-field"><label for="inspection-panel-count">Number of panels in store:</label><select id="inspection-panel-count"><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
+<div class="form-field panel-count-field"><label for="inspection-panel-count">Number of panels in store:</label><select id="inspection-panel-count"><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
 <div id="inspection-panels"></div><p id="panel-message" role="status" aria-live="polite"></p><button type="button" id="reload-panels" class="secondary">Reload Panels</button>
 </div></section>
 <div id="inspection-checklist">
