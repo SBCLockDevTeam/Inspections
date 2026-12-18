@@ -58,21 +58,7 @@ def create_router(store) -> APIRouter:
             return JSONResponse(status_code=403, content={"error": str(exc)})
         with store() as session:
             users = session.query(User).order_by(User.email.asc()).all()
-            return JSONResponse(
-                content={
-                    "users": [
-                        {
-                            "id": user.id,
-                            "email": user.email,
-                            "username": user.username or user.email,
-                            "is_admin": bool(user.is_admin),
-                            "force_password_reset": bool(user.force_password_reset),
-                            "is_active": bool(user.is_active),
-                        }
-                        for user in users
-                    ]
-                }
-            )
+            return JSONResponse(content={"users": [serialize_user(user) for user in users]})
 
     @router.get("/settings")
     def admin_get_settings(request: Request) -> Response:
@@ -154,27 +140,40 @@ def create_router(store) -> APIRouter:
             return JSONResponse(status_code=400, content={"error": str(exc)})
         if "is_active" in payload and not isinstance(payload["is_active"], bool):
             return JSONResponse(status_code=400, content={"error": "Account lock must be true or false."})
+        status = payload.get("status")
+        if "status" in payload and (status not in ("Active", "Suspended", "Archive") or "is_active" in payload):
+            return JSONResponse(status_code=400, content={"error": "Choose one valid account status."})
+        if "is_active" in payload:
+            status = "Active" if payload["is_active"] else "Suspended"
         if user_id == admin_user.id:
             if "is_admin" in payload and not as_bool(payload["is_admin"], default=True):
                 return JSONResponse(status_code=400, content={"error": "You cannot remove your own admin access."})
-            if payload.get("is_active") is False:
+            if status in ("Suspended", "Archive"):
                 return JSONResponse(status_code=400, content={"error": "You cannot lock your own account."})
         try:
             with store.begin() as session:
                 target = session.query(User).filter_by(id=user_id).with_for_update().first()
                 if target is None:
                     return JSONResponse(status_code=404, content={"error": "User not found."})
+                email = target.email
+                if "email" in payload and payload["email"] != target.email:
+                    try:
+                        email = clean_email(payload["email"])
+                    except ValueError as exc:
+                        return JSONResponse(status_code=400, content={"error": str(exc)})
                 if username:
                     if session.query(User).filter(User.id != user_id, or_(User.username_key == username[1],
                             and_(User.username_key.is_(None), func.lower(User.email) == username[1]))).first():
                         return JSONResponse(status_code=409, content={"error": "User ID already exists."})
                     target.username, target.username_key = username
+                target.email = email
                 if "is_admin" in payload:
                     target.is_admin = as_bool(payload["is_admin"], default=bool(target.is_admin))
                 if "force_password_reset" in payload:
                     target.force_password_reset = as_bool(payload["force_password_reset"], default=bool(target.force_password_reset))
-                if "is_active" in payload:
-                    target.is_active = payload["is_active"]
+                if status:
+                    target.is_active = status == "Active"
+                    target.is_archived = status == "Archive"
                 reset = as_bool(payload.get("reset_password"), default=False)
                 if reset:
                     target.password_hash = password_record(get_default_password(session))
@@ -184,11 +183,11 @@ def create_router(store) -> APIRouter:
                 session.flush()
                 result = serialize_user(target)
         except IntegrityError:
-            return JSONResponse(status_code=409, content={"error": "User ID already exists."})
+            return JSONResponse(status_code=409, content={"error": "User ID or email already exists."})
         return JSONResponse(content={"status": "updated", "user": result})
 
     @router.delete("/users/{user_id}")
-    def admin_delete_user(user_id: str, request: Request) -> Response:
+    def admin_delete_user(user_id: str, request: Request, confirmed: bool = False) -> Response:
         try:
             admin_user = require_admin(request)
         except PermissionError as exc:
@@ -196,8 +195,10 @@ def create_router(store) -> APIRouter:
         if user_id == admin_user.id:
             return JSONResponse(status_code=400, content={"error": "You cannot delete your own account."})
 
+        if not confirmed:
+            return JSONResponse(status_code=400, content={"error": "Confirm deletion before removing this user."})
         with store.begin() as session:
-            target = session.get(User, user_id)
+            target = session.query(User).filter_by(id=user_id).with_for_update().first()
             if target is None:
                 return JSONResponse(status_code=404, content={"error": "User not found."})
             session.query(UserSession).filter(UserSession.user_id == user_id).delete(synchronize_session=False)

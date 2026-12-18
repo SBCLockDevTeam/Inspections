@@ -81,7 +81,7 @@ def test_panel_nfpa_sections_and_compact_controls(category_browser_app):
                     await page.click('#inspection-tab-store-data')
                     store_style=await page.locator('#inspection-inspector').evaluate('(el)=>getComputedStyle(el.parentElement).gridTemplateColumns')
                     assert panel_style != 'none' and store_style != 'none'
-                await page.locator('#avatar-button').click(button='right');await page.click('#avatar-menu-option-admin')
+                await page.locator('#avatar-button').click();await page.click('#avatar-menu-option-admin')
                 for tab in ('points','panel-types','store-data','nfpa72','compliance','users','help'):
                     await page.click('#admin-tab-'+tab)
                     oversized=await page.locator('button:visible').evaluate_all('(buttons)=>buttons.filter(b=>b.getBoundingClientRect().width>353).map(b=>b.id||b.textContent)')

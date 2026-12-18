@@ -32,7 +32,6 @@
   const panelTypeName = document.querySelector('#panel-type-name');
   const addPanelTypeButton = document.querySelector('#add-panel-type');
   const panelTypeMessage = document.querySelector('#panel-type-message');
-  const backHomeFromAdmin = document.querySelector('#back-home-from-admin');
   const openAdminAddUserButton = document.querySelector('#open-admin-add-user');
   const saveAdminSettingsButton = document.querySelector('#save-admin-settings');
   const adminDefaultPassword = document.querySelector('#admin-default-password');
@@ -56,8 +55,8 @@
   const startCreateButton = document.querySelector('#start-create');
   const homeMenuWrap = document.querySelector('#home-menu-wrap');
   const homeMenuButton = document.querySelector('#home-menu-button');
-  const backHomeFromCreate = document.querySelector('#back-home-from-create');
-  const homeLinkFromInspection = document.querySelector('#home-link-from-inspection');
+  const cancelPointsUpload = document.querySelector('#cancel-points-upload');
+  const homeLink = document.querySelector('#home-link');
   const refreshInspectionsButton = document.querySelector('#refresh-inspections');
   const inspectionSearch = document.querySelector('#inspection-search');
   const deleteInspectionButton = document.querySelector('#delete-inspection');
@@ -293,6 +292,7 @@
   let mutationVersion = 0;
   let pendingWrites = 0;
   let loadingInspection = 0;
+  let navigationId = 0;
   let syncing = false;
   const liveSnapshots = new Map();
   const fieldBaselines = new WeakMap();
@@ -498,7 +498,7 @@
       if (currentScreen === 'admin') {
         const tab = adminTabs.find((item) => item.getAttribute('aria-selected') === 'true')?.id;
         if (tab === 'admin-tab-users') {
-          await collection('/api/admin/users', adminUsersBody, loadAdminUsers);
+          if (!adminUsersBody.querySelector('.editing')) await collection('/api/admin/users', adminUsersBody, loadAdminUsers);
           if (valid()) await collection('/api/admin/settings', document.querySelector('.settings-row'), loadAdminSettings);
         } else if (tab === 'admin-tab-panel-types') {
           // Shared panel types were refreshed above.
@@ -635,7 +635,7 @@
   function showScreen(name) {
     reasonsMenu.open = false;
     if (homeMenuWrap) homeMenuWrap.open = false;
-    currentScreen = name; viewVersion++;
+    currentScreen = name; viewVersion++; navigationId++;
     window.PdfIntegrations?.setInspection?.(name === 'inspection' ? currentInspectionId : null);
     loginScreen?.classList.toggle('hidden', name !== 'login');
     homeScreen.classList.toggle('hidden', name !== 'home');
@@ -665,6 +665,7 @@
   function updateUserChrome() {
     document.querySelector("#rename-inspection").classList.toggle("hidden", !currentUser?.is_admin);
     if (adminTaskActor !== (currentUser?.id || null)) {
+      adminUsersBody.replaceChildren();
       // Private definition edits must not survive an account/session change.
       inspectionTasksBody.querySelectorAll('tbody').forEach(body => body.replaceChildren());
       adminTaskSnapshot = [];
@@ -1220,9 +1221,11 @@
     adminMessage.textContent = '';
     showAdminTab('users');
     closeAdminAddUserModal();
+    const requestId = ++navigationId;
     await loadAdminSettings();
+    if (requestId !== navigationId) return;
     await loadAdminUsers();
-    showScreen('admin');
+    if (requestId === navigationId) showScreen('admin');
   }
 
   async function ensureSession() {
@@ -1248,113 +1251,103 @@
     return true;
   }
 
-  function renderAdminUsers(users) {
-    if (!adminUsersBody) return;
-    adminUsersBody.replaceChildren();
-    for (const user of users) {
-      const row = document.createElement('tr');
-      row.dataset.userId = user.id;
-      const idCell = document.createElement('td');
-      const idInput = document.createElement('input');
-      idInput.type = 'text';
-      idInput.maxLength = 255;
-      idInput.value = user.username || user.email;
-      idInput.setAttribute('aria-label', `User ID for ${user.email}`);
-      idInput.autocomplete = 'off';
-      idCell.append(idInput);
-      const email = document.createElement('td');
-      email.textContent = user.email;
-      const admin = document.createElement('td');
-      const locked = document.createElement('td');
-      const actions = document.createElement('td');
-      const wrapper = document.createElement('div');
-      wrapper.className = 'user-actions';
-      const patch = async (payload) => {
-        try {
-          const response = await fetch(`/api/admin/users/${user.id}`, {
-            method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-          });
-          const result = await response.json();
-          if (!response.ok || result.error) throw new Error(result.error || result.detail || 'Updating user failed.');
-          Object.assign(user, result.user);
-          return true;
-        } catch (error) {
-          adminMessage.textContent = error.message || 'Unable to reach server. Please try again.';
-          return false;
-        }
-      };
-      const adminCheckbox = document.createElement('input');
-      adminCheckbox.type = 'checkbox';
-      adminCheckbox.checked = Boolean(user.is_admin);
-      adminCheckbox.disabled = user.id === currentUser?.id;
-      adminCheckbox.setAttribute('aria-label', `Admin access for ${user.email}`);
-      adminCheckbox.addEventListener('change', async () => {
-        adminCheckbox.disabled = true;
-        if (await patch({ is_admin: adminCheckbox.checked })) adminMessage.textContent = `Updated ${user.username}.`;
-        adminCheckbox.checked = Boolean(user.is_admin);
-        fieldBaselines.set(adminCheckbox, adminCheckbox.checked);
-        adminCheckbox.disabled = user.id === currentUser?.id;
-      });
-      admin.append(adminCheckbox);
-      const lockCheckbox = document.createElement('input');
-      lockCheckbox.type = 'checkbox';
-      lockCheckbox.checked = !user.is_active;
-      lockCheckbox.disabled = user.id === currentUser?.id;
-      lockCheckbox.setAttribute('aria-label', `Lock account for ${user.email}`);
-      lockCheckbox.addEventListener('change', async () => {
-        lockCheckbox.disabled = true;
-        if (await patch({ is_active: !lockCheckbox.checked })) {
-          adminMessage.textContent = `${user.username} ${user.is_active ? 'unlocked' : 'locked and signed out'}.`;
-        }
-        lockCheckbox.checked = !user.is_active;
-        fieldBaselines.set(lockCheckbox, lockCheckbox.checked);
-        lockCheckbox.disabled = user.id === currentUser?.id;
-      });
-      locked.append(lockCheckbox);
-      const saveId = document.createElement('button');
-      saveId.type = 'button';
-      saveId.textContent = 'Save ID';
-      saveId.addEventListener('click', async () => {
-        saveId.disabled = true;
-        const submitted = idInput.value;
-        if (await patch({ username: submitted })) {
-          if (idInput.value === submitted) idInput.value = user.username;
-          fieldBaselines.set(idInput, user.username);
-          adminMessage.textContent = `User ID saved: ${user.username}.`;
-        }
-        saveId.disabled = false;
-      });
-      const resetPassword = document.createElement('button');
-      resetPassword.type = 'button';
-      resetPassword.textContent = 'Reset Password';
-      resetPassword.addEventListener('click', async () => {
-        if (!window.confirm(`Reset the password for ${user.username} to the current default password? This signs the user out and requires a new password at the next login.`)) return;
-        resetPassword.disabled = true;
-        if (await patch({ reset_password: true })) {
-          adminMessage.textContent = `Password reset for ${user.username}. Use the current default password; a new password is required at next login.`;
-          if (user.id === currentUser?.id) await ensureSession();
-        }
-        resetPassword.disabled = false;
-      });
-      const removeUser = document.createElement('button');
-      removeUser.type = 'button';
-      removeUser.textContent = 'Remove User';
-      removeUser.disabled = user.id === currentUser?.id;
-      removeUser.addEventListener('click', async () => {
-        if (!window.confirm(`Remove user ${user.username}?`)) return;
-        try {
-          const response = await fetch(`/api/admin/users/${user.id}`, { method: 'DELETE' });
-          const result = await response.json();
-          if (!response.ok || result.error) throw new Error(result.error || result.detail || 'Removing user failed.');
-          adminMessage.textContent = `Removed ${user.username}.`;
-          await loadAdminUsers();
-        } catch (error) { adminMessage.textContent = error.message; }
-      });
-      wrapper.append(saveId, resetPassword, removeUser);
-      actions.append(wrapper);
-      row.append(idCell, email, admin, locked, actions);
-      adminUsersBody.append(row);
+  function adminUserRow(user) {
+    const row = document.querySelector('#admin-user-row').content.firstElementChild.cloneNode(true);
+    row.dataset.userId = user.id;
+    const idInput = row.querySelector('input[type=text]');
+    const email = row.querySelector('input[type=email]');
+    const admin = row.querySelector('input[type=checkbox]');
+    const status = row.querySelector('select');
+    const edit = row.querySelector('.edit-user');
+    const save = row.querySelector('.save-user');
+    const reset = row.querySelector('.reset-user-password');
+    const self = user.id === currentUser.id;
+    const url = `/api/admin/users/${user.id}`;
+
+    function setMode(editing, busy = false) {
+      row.classList.toggle('editing', editing);
+      idInput.readOnly = email.readOnly = !editing || busy;
+      admin.disabled = status.disabled = !editing || busy || self;
+      edit.disabled = busy;
+      edit.title = editing ? 'Cancel edits' : 'Edit user';
+      edit.setAttribute('aria-label', edit.title);
+      edit.setAttribute('aria-pressed', String(editing));
+      save.disabled = !editing || busy;
+      reset.disabled = editing || busy;
+      if (editing) return;
+      idInput.value = idInput.title = user.username;
+      email.value = email.title = user.email;
+      admin.checked = user.is_admin;
+      status.value = user.status;
+      for (const [field, label] of [[idInput, 'User ID'], [email, 'Email'], [admin, 'Admin access'], [status, 'Status']]) {
+        field.setAttribute('aria-label', `${label} for ${user.email}`);
+      }
+      rememberControls(row);
     }
+
+    async function patch(changes) {
+      const response = await fetch(url, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || result.detail || 'Updating user failed.');
+      user = result.user;
+      if (self && currentUser?.id === user.id) {
+        currentUser = user;
+        updateUserChrome();
+      }
+    }
+
+    edit.addEventListener('click', () => {
+      adminMessage.textContent = '';
+      setMode(!row.classList.contains('editing'));
+      if (!idInput.readOnly) idInput.focus();
+    });
+    row.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !save.disabled) edit.click();
+    });
+    save.addEventListener('click', async () => {
+      const deleting = status.value === 'Delete';
+      if (deleting) {
+        if (!window.confirm(`Permanently delete ${user.username} (${user.email})? This cannot be undone.`)) return;
+      } else if (!idInput.reportValidity() || !email.reportValidity()) return;
+      setMode(true, true);
+      try {
+        if (deleting) {
+          const response = await fetch(url + '?confirmed=true', { method: 'DELETE' });
+          if (!response.ok) throw new Error((await response.json()).error || 'Deleting user failed.');
+          row.remove();
+          adminMessage.textContent = `Deleted ${user.username}.`;
+          return;
+        }
+        const changes = {};
+        if (idInput.value !== user.username) changes.username = idInput.value;
+        if (email.value !== user.email) changes.email = email.value;
+        if (admin.checked !== user.is_admin) changes.is_admin = admin.checked;
+        if (status.value !== user.status) changes.status = status.value;
+        await patch(changes);
+        setMode(false);
+        adminMessage.textContent = `Saved ${user.username}.`;
+      } catch (error) {
+        setMode(true);
+        adminMessage.textContent = error.message;
+      }
+    });
+    reset.addEventListener('click', async () => {
+      if (!window.confirm(`Reset the password for ${user.username} to the current default password? This signs the user out and requires a new password at the next login.`)) return;
+      setMode(false, true);
+      try {
+        await patch({ reset_password: true });
+        adminMessage.textContent = `Password reset for ${user.username}. Use the current default password; a new password is required at next login.`;
+        if (self) await ensureSession();
+      } catch (error) {
+        adminMessage.textContent = error.message;
+      } finally {
+        setMode(false);
+      }
+    });
+    setMode(false);
+    return row;
   }
 
   async function loadAdminUsers(supplied = null) {
@@ -1365,8 +1358,9 @@
       return;
     }
     rememberResponse('/api/admin/users', payload);
-    renderAdminUsers(payload.users || []);
-    rememberControls(adminUsersBody);
+    const users = payload.users || [];
+    const drafts = new Map(Array.from(adminUsersBody.querySelectorAll('tr.editing'), row => [row.dataset.userId, row]));
+    adminUsersBody.replaceChildren(...users.map(user => drafts.get(user.id) || adminUserRow(user)));
   }
 
   async function loadAdminSettings(supplied = null) {
@@ -1632,7 +1626,6 @@
     uploadPanelTarget = null;
     activateInspectionTab('panel-section');
     resetCreateForm();
-    showScreen('inspection');
     inspectionMessage.textContent = `Points List added: ${formatPointListLabel({ category, filename: result.filename || 'uploaded file' })}.`;
     return true;
   }
@@ -2452,17 +2445,18 @@
   async function openInspection(inspectionId, pointListId = null) {
     loadingInspection++;
     viewVersion++;
-    try { return await fetchAndOpenInspection(inspectionId, pointListId); }
+    try { return await fetchAndOpenInspection(inspectionId, pointListId, ++navigationId); }
     finally { loadingInspection--; }
   }
 
-  async function fetchAndOpenInspection(inspectionId, pointListId = null) {
+  async function fetchAndOpenInspection(inspectionId, pointListId, requestId) {
     if (!inspectionId) {
       return;
     }
     const query = pointListId ? `?point_list_id=${encodeURIComponent(pointListId)}` : '';
     const response = await fetch(`/api/inspections/${inspectionId}${query}`);
     const inspection = await response.json();
+    if (requestId !== navigationId) return;
     if (!response.ok || inspection.error) {
       inspectionMessage.textContent = inspection.error || inspection.detail || 'Loading the inspection failed.';
       if (currentScreen === 'home') homeMessage.textContent = inspectionMessage.textContent;
@@ -2479,6 +2473,7 @@
     }
     currentInspectionId = inspection.id;
     await loadNfpaForms();
+    if (requestId !== navigationId) return;
     inspectionName.textContent = inspection.name;
     refreshPanelLabels(inspection);
     renderPanels(inspection.panels || [], switchingInspection);
@@ -2522,6 +2517,7 @@
     const uploaded = (inspection.event_history_files || []).join(', ');
     inspectionMessage.textContent = uploaded ? `Event History uploads: ${uploaded}` : '';
     await loadInspectionChecklist(inspection.id);
+    if (requestId !== navigationId) return;
     rememberControls(inspectionScreen);
     rememberResponse('inspection-point-lists', inspection.point_lists || []);
     rememberResponse('event-history-files', inspection.event_history_files || []);
@@ -2704,11 +2700,6 @@
     await openAdminScreen();
   });
 
-  backHomeFromAdmin?.addEventListener('click', async () => {
-    await loadInspections();
-    showScreen('home');
-  });
-
   openAdminAddUserButton?.addEventListener('click', () => {
     openAdminAddUserModal();
   });
@@ -2754,11 +2745,6 @@
   });
 
   avatarButton?.addEventListener('click', (event) => {
-    event.preventDefault();
-    avatarMenu?.classList.toggle('hidden');
-  });
-
-  avatarButton?.addEventListener('contextmenu', (event) => {
     event.preventDefault();
     avatarMenu?.classList.toggle('hidden');
   });
@@ -2861,20 +2847,21 @@
     homeMessage.textContent = 'Inspection deleted.';
   });
 
-  backHomeFromCreate?.addEventListener('click', async () => {
+  cancelPointsUpload?.addEventListener('click', async () => {
     if (currentInspectionId) {
       await openInspection(currentInspectionId, currentPointListId);
-      showScreen('inspection');
       return;
     }
     await loadInspections();
     showScreen('home');
   });
 
-  homeLinkFromInspection?.addEventListener('click', async (event) => {
+  homeLink.addEventListener('click', async (event) => {
+    if (currentScreen === 'login' || !currentUser || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
-    await loadInspections();
+    // A pending inspection load must not take the user back after Home.
     showScreen('home');
+    await loadInspections();
   });
 
   refreshInspectionsButton?.addEventListener('click', async () => {

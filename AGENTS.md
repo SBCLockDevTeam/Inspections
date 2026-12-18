@@ -23,6 +23,9 @@ If a project tool shows only sources/, treats it as an empty mirror, or says the
 
 ## User-interface rules
 
+- Use one shared Home link at the top left above the page title on every screen. Do not add page-specific Home buttons or duplicate links.
+- Open the account and Administration menu with a primary click or tap. Keep the browser context menu available on right-click.
+- Keep Compliance in a single column of rows with labels on the left and controls on the right at every screen width. Use a 2px gap between rows.
 - Full-width or screen-spanning buttons are forbidden throughout the application, including mobile layouts, dialogs, administration, and dynamically generated controls. Action buttons must size to their content and must not stretch in flex or grid layouts.
 - Panel data entry must use the same compact inline Label: Data layout and responsive grid as Store Data.
 - Maintain panel Type only through the Panel tab dropdown; changing its selection saves immediately. Do not add a separate Change Type button to Points.

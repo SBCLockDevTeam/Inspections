@@ -134,3 +134,35 @@ def test_admin_default_password_reset_survives_restart_without_bootstrap(account
     response = restarted.post('/api/auth/login', json={'username': admin['username'], 'password': 'password'})
     assert response.status_code == 200 and response.json()['user']['force_password_reset']
     assert restarted.post('/api/auth/reset-password', json={'new_password': 'RecoveredPassword42!'}).status_code == 200
+
+
+def test_account_status_email_and_confirmed_deletion(accounts):
+    client, store = accounts
+    user = create_user(client)
+    path = '/api/admin/users/' + user['id']
+    own_path = '/api/admin/users/' + client.get('/api/auth/me').json()['user']['id']
+    assert user['status'] == 'Active'
+    for status in ('Suspended', 'Archive'):
+        assert client.patch(own_path, json={'status': status}).status_code == 400
+    assert client.delete(own_path + '?confirmed=true').status_code == 400
+    for bad in ({'status': 'Delete'}, {'status': 'Unknown'}, {'status': 'Active', 'is_active': False}, {'email': 'bad'}):
+        assert client.patch(path, json=bad).status_code == 400
+    assert client.patch(path, json={'username': 'Other', 'email': ADMIN, 'status': 'Archive'}).status_code == 409
+    tech = TestClient(client.app)
+    credentials = {'username': user['username'], 'password': TEMP}
+    assert tech.post('/api/auth/login', json=credentials).status_code == 200
+    for status in ('Archive', 'Suspended'):
+        response = client.patch(path, json={'email': 'New@Example.com', 'status': status})
+        saved = response.json()['user']
+        assert saved['email'] == 'new@example.com' and not saved['is_active']
+        assert saved['status'] == status
+        assert saved in client.get('/api/admin/users').json()['users']
+        assert not tech.get('/api/auth/me').json()['authenticated']
+        assert tech.post('/api/auth/login', json=credentials).status_code == 401
+        assert client.patch(path, json={'status': 'Active'}).json()['user']['is_active']
+        assert tech.post('/api/auth/login', json=credentials).status_code == 200
+    assert client.delete(path).status_code == 400
+    assert client.delete(path + '?confirmed=true').status_code == 200
+    assert not tech.get('/api/auth/me').json()['authenticated']
+    with store() as session:
+        assert session.get(User, user['id']) is None

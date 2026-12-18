@@ -61,6 +61,7 @@ body > p {
 }
 #avatar-button {
   width: 42px;
+  max-width: 42px;
   height: 42px;
   margin: 0;
   padding: 0;
@@ -335,12 +336,17 @@ button:active {
 #admin-user-table .user-id-column { width: 24%; }
 #admin-user-table .user-email-column { width: 27%; }
 #admin-user-table .user-toggle-column { width: 7%; }
-#admin-user-table .user-actions-column { width: 35%; }
-#admin-user-table td { overflow-wrap: anywhere; }
-#admin-user-table input[type="text"] { width: 100%; min-width: 0; margin: 0; }
+#admin-user-table .user-status-column { width: 16%; }
+#admin-user-table .user-actions-column { width: 26%; }
+#admin-user-table td { overflow-wrap: anywhere; vertical-align: middle; }
+#admin-user-table input:read-only { text-overflow: ellipsis; }
+#admin-user-table input:read-only:not([type=checkbox]), #admin-user-table select:disabled { background: transparent; border-color: transparent; color: var(--text); opacity: 1; }
+#admin-user-table input, #admin-user-table select { width: 100%; min-width: 0; margin: 0; }
 #admin-user-table input[type="checkbox"] { width: auto; margin: 0; }
 #admin-user-table .user-actions { gap: 6px; flex-wrap: wrap; }
-#admin-user-table .user-actions button { padding: 4px 6px; font-size: 13px; }
+#admin-user-table .user-actions button { align-self: center; min-height: 32px; padding: 4px 6px; font-size: 13px; }
+#admin-user-table button:disabled { opacity: .4; cursor: default; box-shadow: none; transform: none; }
+#admin-user-table svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 .table-scroll { overflow-x: auto; max-width: 100%; min-width: 0; }
 #points-table-scroll { width: 100%; margin-top: 12px; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 #points-table-scroll .table { min-width: 760px; margin-top: 0; }
@@ -412,11 +418,9 @@ button:active {
   gap: 10px;
   margin-bottom: 8px;
 }
-.inspection-breadcrumb {
-  flex: 0 0 auto;
-  margin: 0;
-}
-.inspection-breadcrumb-link {
+#home-link {
+  display: inline-block;
+  margin-bottom: 6px;
   color: var(--primary-strong);
   font-weight: 600;
   text-decoration: underline;
@@ -1013,14 +1017,24 @@ button.inspection-menu-option {
 .inspection-data-grid .inspection-task-description { margin: 0; font-size: .82rem; font-weight: 600; color: var(--muted); }
 .inspection-data-grid .task-checkbox-choices { flex-wrap: wrap; gap: 6px 10px; min-width: 0; }
 .inspection-data-grid .task-checkbox-choices label { font-size: .82rem; color: var(--text); }
-#compliance-fields { grid-template-columns: minmax(0, 1fr); gap: 0; text-align: left; }
-#compliance-fields > .compact-field { padding: 16px 0; border-bottom: 1px solid var(--border); }
-#compliance-fields > .compact-field:first-child { padding-top: 0; }
-#compliance-fields > .compact-field:last-child { border-bottom: 0; }
-#compliance-fields .inspection-task-row { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-#compliance-fields .inspection-task-description { color: var(--text); font-size: 1rem; }
-#compliance-fields .task-checkbox-choices { justify-content: flex-start; gap: 8px; }
-#compliance-fields .task-checkbox-choices label { min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; cursor: pointer; }
+#compliance-fields { grid-template-columns: minmax(0, 1fr); gap: 2px; text-align: left; }
+#compliance-fields > .compact-field { padding: 0; }
+#compliance-fields .inspection-task-row, #compliance-fields .inspection-task-value {
+  grid-template-columns: minmax(0, min(45%, 28rem)) minmax(0, 1fr);
+  gap: 2px 8px;
+  align-items: center;
+}
+#compliance-fields .inspection-task-description, #compliance-fields .inspection-task-value > label { color: var(--text); font-size: 1rem; }
+#compliance-fields .task-checkbox-choices { gap: 2px 4px; }
+#compliance-fields .task-checkbox-choices label { min-height: 44px; gap: 3px; padding: 0 4px; margin: 0; border-radius: 6px; font-size: 1rem; }
+#compliance-fields .task-checkbox-choices label:has(:checked) { background: var(--panel-alt); }
+@media (max-width: 480px) {
+  #compliance-fields .inspection-task-row, #compliance-fields .inspection-task-value {
+    grid-template-columns: minmax(0, 1fr) minmax(9rem, 53%);
+  }
+  #compliance-fields .task-checkbox-choices { gap: 2px; }
+  #compliance-fields .task-checkbox-choices label { font-size: .9rem; padding: 0 2px; }
+}
 #compliance-fields input:not([type="checkbox"]):not([type="hidden"]), #compliance-fields select { width: 100%; max-width: 28rem; min-height: 44px; font-size: 1rem; }
 @media (max-width: 1000px) { .inspection-data-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .inspection-data-grid { grid-template-columns: minmax(0, 1fr); } }
@@ -1130,6 +1144,11 @@ button.inspection-menu-option {
 .help-admin-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; border-bottom: 1px solid #ddd; }
 .help-admin-row label { flex: 1; min-width: 180px; margin: 0; }
 .help-admin-row button { width: auto; min-height: 44px; }
+#admin-panel-points .help-admin-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; padding: 2px 4px; }
+#admin-panel-points .help-admin-row label { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+#admin-panel-points .help-admin-row input { flex: none; width: auto; margin: 0; }
+#admin-panel-points .help-admin-row button { align-self: center; max-width: none; min-height: 28px; margin: 0; padding: 2px 8px; font-size: .875rem; box-shadow: none; }
+#admin-panel-points .help-admin-row [role=status] { grid-column: 1 / -1; font-size: .85rem; }
 #admin-panel-help summary { padding: 14px; font-weight: bold; }
 
 #panel-section details { border: 1px solid var(--border); border-radius: 8px; margin: 12px 0; padding: 12px; }
@@ -1148,7 +1167,9 @@ button.inspection-menu-option {
 /* Action controls never stretch across a screen, including mobile grids. */
 body button:not(.pdf-target) { flex-grow: 0; justify-self: start; align-self: flex-start; max-width: min(22rem, calc(100% - 16px)); }
 </style></head>
-<body><div class="page-header"><h1>Inspections</h1><div id="user-bar" class="hidden"><span id="active-user-label"></span><span id="live-sync-status" role="status" style="font-size:0.8rem;color:var(--muted)">Live updates on</span><div id="avatar-wrap"><button type="button" id="avatar-button" class="secondary" title="Account menu">JP</button><div id="avatar-menu" class="hidden"><div id="avatar-menu-option-admin" class="avatar-menu-option hidden" role="menuitem" tabindex="0">Administration</div><div id="avatar-menu-option-logout" class="avatar-menu-option" role="menuitem" tabindex="0">Logout</div></div></div></div></div>
+<body>
+<nav aria-label="Main"><a id="home-link" href="/">Home</a></nav>
+<div class="page-header"><h1>Inspections</h1><div id="user-bar" class="hidden"><span id="active-user-label"></span><span id="live-sync-status" role="status" style="font-size:0.8rem;color:var(--muted)">Live updates on</span><div id="avatar-wrap"><button type="button" id="avatar-button" class="secondary" title="Account menu">JP</button><div id="avatar-menu" class="hidden"><div id="avatar-menu-option-admin" class="avatar-menu-option hidden" role="menuitem" tabindex="0">Administration</div><div id="avatar-menu-option-logout" class="avatar-menu-option" role="menuitem" tabindex="0">Logout</div></div></div></div></div>
 
 <div id="login-screen" class="card auth-card">
 <h2>Login</h2>
@@ -1193,7 +1214,6 @@ body button:not(.pdf-target) { flex-grow: 0; justify-self: start; align-self: fl
 </div>
 
 <div id="admin-screen" class="card hidden">
-<div class="nav"><button type="button" id="back-home-from-admin" class="secondary">Back to Home</button></div>
 <h2>Administration</h2>
 <div class="admin-tabs" role="tablist" aria-label="Administrative tasks">
 <button type="button" id="admin-tab-points" role="tab" aria-controls="admin-panel-points" aria-selected="false" tabindex="-1">Points</button>
@@ -1212,7 +1232,20 @@ body button:not(.pdf-target) { flex-grow: 0; justify-self: start; align-self: fl
 <div id="admin-panel-users" role="tabpanel" aria-labelledby="admin-tab-users">
 <div class="admin-grid">
 <div class="admin-list-header"><button type="button" id="open-admin-add-user" class="secondary add-user-button">Add User</button></div>
-<div class="table-scroll"><table id="admin-user-table" class="table"><colgroup><col class="user-id-column"><col class="user-email-column"><col class="user-toggle-column"><col class="user-toggle-column"><col class="user-actions-column"></colgroup><thead><tr><th>User ID</th><th>Email</th><th>Admin</th><th>Locked</th><th>Actions</th></tr></thead><tbody id="admin-users-body"></tbody></table></div>
+<template id="admin-user-row">
+<tr>
+  <td><input type="text" maxlength="255" autocomplete="off" required readonly></td>
+  <td><input type="email" maxlength="255" autocomplete="off" required readonly></td>
+  <td><input type="checkbox" disabled></td>
+  <td><select disabled><option>Active</option><option>Suspended</option><option>Archive</option><option>Delete</option></select></td>
+  <td><div class="user-actions">
+    <button type="button" class="edit-user secondary" aria-label="Edit user" title="Edit user"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4M4 16l4 4"/></svg></button>
+    <button type="button" class="save-user" aria-label="Save user" title="Save user" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h14l4 4v14H3zM7 3v6h9V3M7 21v-8h10v8M13 5v2"/></svg></button>
+    <button type="button" class="reset-user-password secondary">Reset Password</button>
+  </div></td>
+</tr>
+</template>
+<div class="table-scroll"><table id="admin-user-table" class="table"><colgroup><col class="user-id-column"><col class="user-email-column"><col class="user-toggle-column"><col class="user-status-column"><col class="user-actions-column"></colgroup><thead><tr><th>User ID</th><th>Email</th><th>Admin</th><th>Status</th><th>Actions</th></tr></thead><tbody id="admin-users-body"></tbody></table></div>
 <div class="settings-row"><div class="settings-field"><div class="form-field"><label for="admin-default-password">Default Password:</label><input id="admin-default-password" type="text" required></div></div><label for="admin-force-reset-default" class="checkbox-inline"><input id="admin-force-reset-default" type="checkbox">Force Reset</label><button type="button" id="save-admin-settings">Save Settings</button><div class="inline-note">Default Password applies to new users and password resets. Force Reset controls new users; password resets always require a new password at next login.</div></div>
 </div>
 <div id="admin-message" role="status"></div>
@@ -1253,14 +1286,13 @@ body button:not(.pdf-target) { flex-grow: 0; justify-self: start; align-self: fl
 </form></div></div>
 
 <div id="create-screen" class="card hidden">
-<div class="nav"><button type="button" id="back-home-from-create" class="secondary">Back to Inspection</button></div>
 <h2>Add Points List</h2>
 <form id="inspection-form">
-<div class="form-field"><label for="point-list-category" data-help-field="points:category">Security Panel Type:</label><div id="point-lists"><div class="point-list"><select id="point-list-category" name="point_list_category" required disabled><option value="">Loading panel types...</option></select><input name="points_files" type="file" accept=".xls,.xlsx,.pdf" required></div></div></div><div class="create-actions"><span data-help-field="points:upload"></span><button type="button" id="preview-list">Preview Points List</button></div><div id="preview"></div>
+<div class="form-field"><label for="point-list-category" data-help-field="points:category">Security Panel Type:</label><div id="point-lists"><div class="point-list"><select id="point-list-category" name="point_list_category" required disabled><option value="">Loading panel types...</option></select><input name="points_files" type="file" accept=".xls,.xlsx,.pdf" required></div></div></div><div class="create-actions"><span data-help-field="points:upload"></span><button type="button" id="preview-list">Preview Points List</button><button type="button" id="cancel-points-upload" class="secondary">Cancel</button></div><div id="preview"></div>
 <input type="hidden" name="point_decisions" id="point-decisions" value="[]"></form><div id="message"></div></div>
 
 <div id="inspection-screen" class="card hidden">
-<div class="inspection-breadcrumb-row"><div class="inspection-breadcrumb"><a href="#" id="home-link-from-inspection" class="inspection-breadcrumb-link">Home</a></div><div class="inspection-title-row"><h2 id="inspection-name"></h2><div class="inspection-title-controls"><div class="inspection-status-field"><label for="inspection-status">Status:</label><select id="inspection-status"><option>Closed</option><option>Ready</option><option>In Progress</option><option>Return Visit Needed</option><option>Impeded</option></select></div><span id="inspection-status-message" role="status"></span><div class="inspection-reason-field"><span id="inspection-reason-label">Reason:</span><details id="inspection-reasons-menu"><summary aria-labelledby="inspection-reason-label inspection-reasons-summary"><span id="inspection-reasons-summary">None</span></summary><div id="inspection-reasons-options" role="group" aria-label="Inspection reasons"><label><input type="checkbox" value="Return with Paperwork">Return with Paperwork</label><label><input type="checkbox" value="Parts/Repairs Needed">Parts/Repairs Needed</label><label><input type="checkbox" value="Unable to Find Point(s)">Unable to Find Point(s)</label><label><input type="checkbox" value="Point Not Accessible">Point Not Accessible</label><label><input type="checkbox" value="Sr. Tech Needed">Sr. Tech Needed</label><label><input type="checkbox" value="Missing Signals">Missing Signals</label></div></details></div><span id="inspection-reasons-message" role="status"></span></div></div><div class="inspection-header-actions"><button type="button" id="save-all-inspection" class="secondary">Save</button><div id="inspection-menu-wrap" class="inspection-menu-wrap"><button type="button" id="inspection-menu-button" class="secondary" title="Inspection menu">☰</button><div id="inspection-menu" class="hidden"><button type="button" id="rename-inspection" class="inspection-menu-option hidden" role="menuitem">Rename Inspection</button><div id="inspection-menu-option-open-another" class="inspection-menu-option disabled" role="menuitem" aria-disabled="true" tabindex="-1" title="Not ready yet">Open Another Inspection (coming soon)</div><div id="inspection-menu-option-delete-point-list" class="inspection-menu-option" role="menuitem" tabindex="0">Delete Points List</div><div id="inspection-menu-option-edit-nfpa" class="inspection-menu-option" role="menuitem" tabindex="0">Edit NFPA PDF</div><div id="inspection-menu-option-toggle-missing" class="inspection-menu-option" role="menuitem" tabindex="0">Show Missing Points Only</div><div id="inspection-menu-option-export-pdf" class="inspection-menu-option" role="menuitem" tabindex="0">Download PDF</div><div id="inspection-menu-option-clear-dates" class="inspection-menu-option" role="menuitem" tabindex="0">Clear Signals</div><button type="button" id="delete-open-inspection" class="inspection-menu-option" role="menuitem">Delete Inspection</button></div></div></div></div>
+<div class="inspection-breadcrumb-row"><div class="inspection-title-row"><h2 id="inspection-name"></h2><div class="inspection-title-controls"><div class="inspection-status-field"><label for="inspection-status">Status:</label><select id="inspection-status"><option>Closed</option><option>Ready</option><option>In Progress</option><option>Return Visit Needed</option><option>Impeded</option></select></div><span id="inspection-status-message" role="status"></span><div class="inspection-reason-field"><span id="inspection-reason-label">Reason:</span><details id="inspection-reasons-menu"><summary aria-labelledby="inspection-reason-label inspection-reasons-summary"><span id="inspection-reasons-summary">None</span></summary><div id="inspection-reasons-options" role="group" aria-label="Inspection reasons"><label><input type="checkbox" value="Return with Paperwork">Return with Paperwork</label><label><input type="checkbox" value="Parts/Repairs Needed">Parts/Repairs Needed</label><label><input type="checkbox" value="Unable to Find Point(s)">Unable to Find Point(s)</label><label><input type="checkbox" value="Point Not Accessible">Point Not Accessible</label><label><input type="checkbox" value="Sr. Tech Needed">Sr. Tech Needed</label><label><input type="checkbox" value="Missing Signals">Missing Signals</label></div></details></div><span id="inspection-reasons-message" role="status"></span></div></div><div class="inspection-header-actions"><button type="button" id="save-all-inspection" class="secondary">Save</button><div id="inspection-menu-wrap" class="inspection-menu-wrap"><button type="button" id="inspection-menu-button" class="secondary" title="Inspection menu">☰</button><div id="inspection-menu" class="hidden"><button type="button" id="rename-inspection" class="inspection-menu-option hidden" role="menuitem">Rename Inspection</button><div id="inspection-menu-option-open-another" class="inspection-menu-option disabled" role="menuitem" aria-disabled="true" tabindex="-1" title="Not ready yet">Open Another Inspection (coming soon)</div><div id="inspection-menu-option-delete-point-list" class="inspection-menu-option" role="menuitem" tabindex="0">Delete Points List</div><div id="inspection-menu-option-edit-nfpa" class="inspection-menu-option" role="menuitem" tabindex="0">Edit NFPA PDF</div><div id="inspection-menu-option-toggle-missing" class="inspection-menu-option" role="menuitem" tabindex="0">Show Missing Points Only</div><div id="inspection-menu-option-export-pdf" class="inspection-menu-option" role="menuitem" tabindex="0">Download PDF</div><div id="inspection-menu-option-clear-dates" class="inspection-menu-option" role="menuitem" tabindex="0">Clear Signals</div><button type="button" id="delete-open-inspection" class="inspection-menu-option" role="menuitem">Delete Inspection</button></div></div></div></div>
 
 <div id="inspection-tabs" role="tablist" aria-label="Inspection sections"><button type="button" id="inspection-tab-points" role="tab" aria-controls="points-events-section" aria-selected="true" tabindex="0">Points</button><button type="button" id="inspection-tab-panel" role="tab" aria-controls="panel-section" aria-selected="false" tabindex="-1">Panel</button><button type="button" id="inspection-tab-store-data" role="tab" aria-controls="store-data-section" aria-selected="false" tabindex="-1">Store Data</button><button type="button" id="inspection-tab-nfpa72" role="tab" aria-controls="export-form-details-section" aria-selected="false" tabindex="-1">NFPA 72</button><button type="button" id="inspection-tab-compliance" role="tab" aria-controls="checklist-section" aria-selected="false" tabindex="-1">Compliance</button></div>
 <section id="panel-section" class="inspection-section inspection-tab-panel" role="tabpanel" aria-labelledby="inspection-tab-panel" hidden><div class="inspection-section-body">

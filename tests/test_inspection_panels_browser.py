@@ -23,7 +23,7 @@ def test_panels_and_reviewed_upload(category_browser_app):
                 for tab in (page, other):
                     await login(tab, base)
                     await tab.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
-                await page.locator('#avatar-button').click(button='right'); await page.click('#avatar-menu-option-admin')
+                await page.locator('#avatar-button').click(); await page.click('#avatar-menu-option-admin')
                 await playwright.expect(page.locator('.admin-tabs button').nth(0)).to_have_text('Points')
                 assert (await page.locator('.admin-tabs button').all_text_contents())[:5] == ['Points','Panel','Store Data','NFPA 72','Compliance']
                 await page.click('#admin-tab-panel-types')
@@ -36,7 +36,7 @@ def test_panels_and_reviewed_upload(category_browser_app):
                     await playwright.expect(page.locator(f'.admin-data-section[data-section="{section}"]')).to_be_visible()
                 await page.click('#admin-tab-points')
                 await playwright.expect(page.locator('#admin-panel-points')).to_contain_text('Points Lists & Events')
-                await page.click('#back-home-from-admin')
+                await page.click('#home-link')
                 await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 assert await page.locator('#inspection-menu-option-add-point-list').count() == 0
                 await page.click('#inspection-tab-panel')

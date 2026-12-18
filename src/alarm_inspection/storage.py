@@ -70,6 +70,7 @@ class User(Base):
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     force_password_reset: Mapped[bool] = mapped_column(Boolean, default=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("FALSE"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -410,6 +411,8 @@ def _ensure_user_columns(engine) -> None:
     """Add login IDs without changing stable user IDs, passwords, or sessions."""
     columns = {column["name"] for column in inspect(engine).get_columns("users")}
     with engine.begin() as connection:
+        if "is_archived" not in columns:
+            connection.execute(text("ALTER TABLE users ADD COLUMN is_archived BOOLEAN NOT NULL DEFAULT FALSE"))
         for name, length in (("username", 255), ("username_key", 1024)):
             if name not in columns:
                 connection.execute(text(f"ALTER TABLE users ADD COLUMN {name} VARCHAR({length})"))

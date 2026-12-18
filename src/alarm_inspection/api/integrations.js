@@ -864,9 +864,11 @@
   const fieldKey = field => `${field.definition.id}:${field.panel_id || ''}`;
   const localKey = (key,field) => `${key}:${fieldKey(field)}`;
   const state = id => {
-    id = id + ':' + (window.selectedNfpaForm?.() || '');
-    if (!records.has(id)) records.set(id,{forms:[],locals:new Map(),scopes:new Map(),archive:[]});
-    return records.get(id);
+    // Keep the request identifiers with the draft across Home and panel navigation.
+    const formId = window.selectedNfpaForm?.() || '';
+    const key = id + ':' + formId;
+    if (!records.has(key)) records.set(key,{id,formId,forms:[],locals:new Map(),scopes:new Map(),archive:[]});
+    return records.get(key);
   };
   const node = (tag,text,attrs={}) => {
     const result=document.createElement(tag); if (text != null) result.textContent=text;
@@ -879,7 +881,7 @@
     if (!response.ok) throw new Error((response.status===409 ? 'Conflict: your answer is retained. ' : '')+(value.error || value.detail || 'Unable to save Form Details.'));
     return value;
   }
-  const url=(id,key='') => `/api/inspections/${encodeURIComponent(id)}${window.selectedNfpaForm?.() ? '/nfpa-forms/'+encodeURIComponent(window.selectedNfpaForm()) : ''}/form-integrations${key ? '/'+key : ''}`;
+  const url=(id,key='',formId=window.selectedNfpaForm?.()) => `/api/inspections/${encodeURIComponent(id)}${formId ? '/nfpa-forms/'+encodeURIComponent(formId) : ''}/form-integrations${key ? '/'+key : ''}`;
   document.addEventListener('nfpa-form-changed', () => {
     epoch++;controller?.abort();reading=false;root.replaceChildren();
     previewDialog?.close();previewDialog?.remove();previewDialog=null;
@@ -1067,19 +1069,20 @@
     if(record.scopes.get(form.key)?.dirty){draft.error='Save explicit panel scope before saving this answer.';render();throw new Error(draft.error);}
     if(draft.invalid){draft.error='Enter a valid value within the configured bounds.';render();throw new Error(draft.error);}
     if(draft.overridePending){draft.error='Complete the source and reason, then use Save override.';render();throw new Error(draft.error);}
-    const id=[...records].find(([,v])=>v===record)[0];const value=draft.value;const serial=draft.serial;const proof=draft.override ? {...draft.override} : {};
+    const isCurrent = () => active === record.id && state(active) === record;
+    const value=draft.value;const serial=draft.serial;const proof=draft.override ? {...draft.override} : {};
     delete proof.schema_version;delete proof.input_id;delete proof.value;
     draft.saving=(async()=>{
       try {
-        const result=await put(url(id,form.key)+'/answers',{version_id:draft.version,panel_id:field.panel_id,expected_fingerprint:draft.base,answer:{input_id:field.definition.id,value,...proof}});
+        const result=await put(url(record.id,form.key,record.formId)+'/answers',{version_id:draft.version,panel_id:field.panel_id,expected_fingerprint:draft.base,answer:{input_id:field.definition.id,value,...proof}});
         const saved=result.fields.find(f=>fieldKey(f)===fieldKey(field));
         draft.base=saved.source.fingerprint;
         if(draft.serial===serial && !draft.overridePending && JSON.stringify(draft.value)===JSON.stringify(value))draft.dirty=false;
         draft.error='';replaceForm(record,result);
-        if(active===id)message.textContent='Form Details saved.';
+        if(isCurrent())message.textContent='Form Details saved.';
         return true;
-      } catch(error) {draft.error=error.message;draft.dirty=true;if(active===id)message.textContent='Form Details not saved. Your local answer is retained. '+error.message;throw error;}
-      finally {draft.saving=null;if(active===id)render();}
+      } catch(error) {draft.error=error.message;draft.dirty=true;if(isCurrent())message.textContent='Form Details not saved. Your local answer is retained. '+error.message;throw error;}
+      finally {draft.saving=null;if(isCurrent())render();}
     })();
     return draft.saving;
   }

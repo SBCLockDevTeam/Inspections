@@ -63,7 +63,7 @@ def test_mobile_help_and_independent_forms(tmp_path, monkeypatch):
                 await playwright.expect(dialog.locator('video')).to_have_count(1)
                 await dialog.get_by_role('button',name='Save help',exact=True).click()
                 await playwright.expect(dialog).to_have_count(0)
-                await page.click('#back-home-from-admin');await page.click('#home-menu-button'); await page.click('#refresh-inspections');await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{ident}"]').click()
+                await page.click('#home-link');await page.click('#home-menu-button'); await page.click('#refresh-inspections');await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{ident}"]').click()
                 await page.click('#inspection-tab-nfpa72');await page.fill(control,'Original panel');await page.locator(control).press('Tab')
                 await playwright.expect(page.locator('#checklist-message')).to_contain_text('saved')
                 await page.get_by_role('button',name='Help: Service reference:',exact=True).click()

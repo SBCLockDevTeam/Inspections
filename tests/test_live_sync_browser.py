@@ -131,8 +131,8 @@ def test_shared_changes_reach_other_sessions_without_reloading(tmp_path, monkeyp
                 async with b.expect_response(lambda r: '/highlight' in r.url and r.request.method == 'PATCH') as response:
                     await b.locator('.device-type-cell').dblclick()
                 assert (await response.value).ok
-                await b.click('#home-link-from-inspection')
-                await b.locator('#avatar-button').click(button='right'); await b.click('#avatar-menu-option-admin')
+                await b.click('#home-link')
+                await b.locator('#avatar-button').click(); await b.click('#avatar-menu-option-admin')
                 await b.click('#admin-tab-panel-types')
                 await a.request.post(base + '/api/admin/panel-types', data={'name': 'Shared panel'})
                 await playwright.expect(b.locator('#panel-types-body')).to_contain_text('Shared panel', timeout=12000)

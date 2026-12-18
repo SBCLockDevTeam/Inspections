@@ -86,11 +86,17 @@ def test_inspection_tabs(tmp_path, monkeypatch):
                 result = await a.request.get(base+f'/api/inspections/{inspection_id}/checklist')
                 values = {task['id']: task['value'] for task in (await result.json())['tasks']}
                 assert values[task_id] == 'Yes' and values[text_id] == '12.6' and values[select_id] == '2'
-                for width in (1280, 390):
+                for width in (1280, 390, 320):
                     await a.set_viewport_size({'width': width, 'height': 844})
                     boxes = await a.locator('#compliance-fields > .compact-field').evaluate_all('(els) => els.map(el => { const r = el.getBoundingClientRect(); return {x:r.x,y:r.y,bottom:r.bottom}; })')
                     assert len({round(r['x']) for r in boxes}) == 1
-                    assert all(boxes[i]['bottom'] <= boxes[i+1]['y'] for i in range(len(boxes)-1))
+                    assert all(boxes[i+1]['y'] - boxes[i]['bottom'] == 2 for i in range(len(boxes)-1))
+                    assert await a.locator('#compliance-fields > .compact-field').evaluate_all('''fields => fields.every(field => {
+                        const label = field.querySelector('label, .inspection-task-description').getBoundingClientRect();
+                        const control = field.querySelector('.task-checkbox-choices, input[type=text], select').getBoundingClientRect();
+                        return control.left > label.right && control.right <= field.getBoundingClientRect().right + 1
+                            && Math.abs(label.y + label.height/2 - control.y - control.height/2) < 1;
+                    })''')
                     assert await checkbox.locator('..').evaluate('el => el.getBoundingClientRect().height >= 44')
                     assert await a.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
                 await a.set_viewport_size({'width':1280,'height':844})

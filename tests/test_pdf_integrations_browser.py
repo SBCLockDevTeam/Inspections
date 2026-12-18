@@ -65,8 +65,8 @@ def test_admin_exact_targets_conflicts_and_publication(browser_app):
             try:
                 await page.add_init_script("Object.defineProperty(window.crypto,'randomUUID',{value:undefined})")
                 await login(page,base)
-                await page.locator('#avatar-button').click(button='right');await page.click('#avatar-menu-option-admin')
-                for tab in ('panel-types','inspection-tasks','users','integrations'):
+                await page.locator('#avatar-button').click();await page.click('#avatar-menu-option-admin')
+                for tab in ('panel-types','store-data','nfpa72','compliance','users','integrations'):
                     await page.click('#admin-tab-'+tab)
                     await playwright.expect(page.locator('#admin-panel-'+tab)).to_be_visible()
                 await page.locator('#integration-debug-mode > summary').click()
@@ -192,7 +192,7 @@ def test_technician_two_devices_private_edits_failure_recovery_and_readiness(bro
                 await source.select_option(value);await a.get_by_label('Override reason for Remarks').fill('Reviewed on site')
                 await a.get_by_role('button',name='Save override for Remarks',exact=True).click()
                 await playwright.expect(a.locator('[data-input-key="remarks:"] .pdf-field-status')).to_contain_text('Override')
-                response=await a.request.patch(base+f'/api/inspections/{inspection}',data={'store_number':'SOURCE-CHANGED'})
+                response=await a.request.patch(base+f'/api/inspections/{inspection}',data={'store_number':'SOURCE-CHANGED','expected':{'store_number':'PDFTEST'}})
                 assert response.status==200
                 await playwright.expect(a.locator('[data-form="compliance"] .pdf-readiness-blockers')).to_contain_text('Override',timeout=12000)
                 await a.set_viewport_size({'width':390,'height':844})
@@ -229,7 +229,7 @@ def test_technician_explicit_scope_navigation_and_definition_changes(browser_app
                 await card.locator('summary').click()
                 await card.get_by_label('Override reason for Remarks').fill('Private reason, not submitted')
                 await page.click('#close-inspection-exports')
-                await page.click('#home-link-from-inspection')
+                await page.click('#home-link')
                 await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await page.click('#inspection-menu-button');await page.click('#inspection-menu-option-export-pdf');await page.select_option('#download-form-type','compliance')
                 await playwright.expect(card.get_by_label('Override reason for Remarks')).to_have_value('Private reason, not submitted')
@@ -268,7 +268,7 @@ def test_slow_integration_refresh_does_not_delay_existing_entry_sync(browser_app
                 await playwright.expect(page.locator('[data-form="compliance"]')).to_have_count(1)
                 await page.route('**/form-integrations',delayed)
                 await asyncio.wait_for(started.wait(),timeout=8)
-                assert client.patch(f'/api/inspections/{inspection}',json={'address':'Saved while integration is slow'}).status_code==200
+                assert client.patch(f'/api/inspections/{inspection}',json={'address':'Saved while integration is slow','expected':{'address':'Test'}}).status_code==200
                 await playwright.expect(page.locator('#inspection-address')).to_have_value('Saved while integration is slow',timeout=5000)
                 assert await page.locator('#save-all-inspection').is_enabled()
             finally:
@@ -302,7 +302,7 @@ def test_technician_preview_stale_confirmation_final_download_and_history(browse
                 iframe=page.locator('.pdf-export-dialog iframe')
                 response=await page.request.get(base+await iframe.get_attribute('src'))
                 assert 'DRAFT PREVIEW' in PdfReader(BytesIO(await response.body())).pages[0].extract_text()
-                assert client.patch(f'/api/inspections/{inspection}',json={'address':'Changed after preview'}).status_code==200
+                assert client.patch(f'/api/inspections/{inspection}',json={'address':'Changed after preview','expected':{'address':'Test'}}).status_code==200
                 await page.get_by_role('button',name='Confirm and download completed PDF',exact=True).click()
                 await playwright.expect(page.locator('.pdf-export-dialog [role="status"]')).to_contain_text('changed',timeout=12000)
                 await page.get_by_role('button',name='Close preview',exact=True).click()
@@ -357,7 +357,7 @@ def test_simple_picker_save_then_export_without_manual_details(browser_app,tmp_p
             page=await browser.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
             try:
                 await login(page,base)
-                await page.locator('#avatar-button').click(button='right');await page.click('#avatar-menu-option-admin');await page.click('#admin-tab-integrations')
+                await page.locator('#avatar-button').click();await page.click('#avatar-menu-option-admin');await page.click('#admin-tab-integrations')
                 await page.locator('[data-template-key="compliance"] > summary').click()
                 await page.get_by_role('button',name='Open Compliance Form',exact=True).click()
                 await playwright.expect(page.locator('#simple-editor')).to_be_visible()
@@ -438,7 +438,7 @@ def test_simple_picker_save_then_export_without_manual_details(browser_app,tmp_p
                 await page.locator('#integration-debug-mode > summary').click()
                 await playwright.expect(page.locator('#integration-cards section')).to_have_count(2)
                 await page.locator('#integration-debug-mode > summary').click()
-                await page.click('#back-home-from-admin')
+                await page.click('#home-link')
                 await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
                 await playwright.expect(page.locator('#inspection-screen')).to_be_visible()
                 await page.click('#inspection-menu-button');await page.click('#inspection-menu-option-export-pdf');await page.select_option('#download-form-type','compliance')
@@ -472,7 +472,7 @@ def test_template_upload_defaults_and_replacement_are_admin_managed(browser_app)
             page = await browser.new_page(viewport={'width': 1100, 'height': 850})
             try:
                 await login(page, base)
-                await page.locator('#avatar-button').click(button='right')
+                await page.locator('#avatar-button').click()
                 await page.click('#avatar-menu-option-admin')
                 await page.get_by_role('tab', name='PDF Templates', exact=True).click()
                 card = page.locator('[data-template-key="compliance"]')
@@ -505,7 +505,7 @@ def test_template_upload_defaults_and_replacement_are_admin_managed(browser_app)
                 await card.get_by_role('button', name='Upload template', exact=True).click()
                 await playwright.expect(page.locator('#simple-message')).to_contain_text('Template uploaded as a draft', timeout=30000)
                 await page.reload()
-                await page.locator('#avatar-button').click(button='right')
+                await page.locator('#avatar-button').click()
                 await page.click('#avatar-menu-option-admin')
                 await page.get_by_role('tab', name='PDF Templates', exact=True).click()
                 current = next(i for i in client.get('/api/admin/integrations').json()['integrations'] if i['key'] == 'compliance')
@@ -552,7 +552,7 @@ def test_pdf_dropdown_options_and_scroll_survive_selection_and_refresh(browser_a
             page=await browser.new_page(viewport={'width':1400,'height':1000})
             try:
                 await login(page,base)
-                await page.locator('#avatar-button').click(button='right');await page.click('#avatar-menu-option-admin');await page.click('#admin-tab-integrations')
+                await page.locator('#avatar-button').click();await page.click('#avatar-menu-option-admin');await page.click('#admin-tab-integrations')
                 await page.locator('[data-template-key="nfpa72"] > summary').click()
                 await page.get_by_role('button',name='Open NFPA 72',exact=True).click()
                 listing=page.locator('#simple-targets')
@@ -618,7 +618,7 @@ def test_mapping_edits_during_save_survive_and_persist_after_reopening(browser_a
                 await route.fulfill(response=response)
             try:
                 await login(page,base)
-                await page.locator('#avatar-button').click(button='right')
+                await page.locator('#avatar-button').click()
                 await page.click('#avatar-menu-option-admin');await page.click('#admin-tab-integrations')
                 await page.locator('[data-template-key="compliance"] > summary').click()
                 await page.get_by_role('button',name='Open Compliance Form',exact=True).click()
@@ -640,7 +640,7 @@ def test_mapping_edits_during_save_survive_and_persist_after_reopening(browser_a
                 await page.click('#simple-save')
                 await playwright.expect(page.locator('#simple-save-state')).to_contain_text('Saved for all inspections',timeout=30000)
                 await page.reload()
-                await page.locator('#avatar-button').click(button='right')
+                await page.locator('#avatar-button').click()
                 await page.click('#avatar-menu-option-admin');await page.click('#admin-tab-integrations')
                 await page.locator('[data-template-key="compliance"] > summary').click()
                 await page.get_by_role('button',name='Open Compliance Form',exact=True).click()

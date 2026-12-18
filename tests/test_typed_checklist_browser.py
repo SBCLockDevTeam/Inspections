@@ -41,7 +41,7 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                 response = await a.request.post(base+'/api/inspections/blank', data={'store_number':'TYPED','address':'Test','city':'Norfolk','state':'VA','start_date':'2026-10-01','completion_date':'2026-10-02'})
                 inspection_id = (await response.json())['id']
                 await a.request.put(base+f'/api/inspections/{inspection_id}/nfpa-forms/original', data={'name':'Existing NFPA 72','category':'Fire'})
-                await a.locator('#avatar-button').click(button='right'); await a.click('#avatar-menu-option-admin'); await a.click('#admin-tab-compliance')
+                await a.locator('#avatar-button').click(); await a.click('#avatar-menu-option-admin'); await a.click('#admin-tab-compliance')
                 await playwright.expect(a.locator('#admin-tab-compliance')).to_have_text('Compliance')
                 for label, kind in [('Restore system','checkbox'),('Panel serial','textbox'),('Condition','dropdown'),('Store contact','textbox')]:
                     section = 'nfpa72' if label=='Panel serial' else 'store_data' if label=='Store contact' else 'compliance'
@@ -128,8 +128,8 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                 await c.fill(text,'Private draft');await c.locator(text).press('Tab')
                 await playwright.expect(b.locator(text)).to_have_value('Private draft',timeout=12000)
                 # Returning to administration must not expose stale rows during its request.
-                await a.click('#back-home-from-admin')
-                await a.locator('#avatar-button').click(button='right'); await a.click('#avatar-menu-option-admin')
+                await a.click('#home-link')
+                await a.locator('#avatar-button').click(); await a.click('#avatar-menu-option-admin')
                 async def delayed_tasks(route):
                     await asyncio.sleep(0.4)
                     await route.continue_()
@@ -148,8 +148,8 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                     answer = session.query(InspectionChecklistDecision).filter_by(task_id=ids['Condition']).one()
                     assert answer.value == 'Ready' and json.loads(answer.options_json) == ['Ready','Needs repair']
                 # Persisted order survives reopening administration.
-                await a.click('#back-home-from-admin')
-                await a.locator('#avatar-button').click(button='right'); await a.click('#avatar-menu-option-admin'); await a.click('#admin-tab-compliance')
+                await a.click('#home-link')
+                await a.locator('#avatar-button').click(); await a.click('#avatar-menu-option-admin'); await a.click('#admin-tab-compliance')
                 await playwright.expect(row.locator('.task-option-input').first).to_have_value('Needs repair')
                 await row.locator('.remove-task-choice').last.click(); await row.locator('.add-task-choice').click(); await row.locator('.task-option-input').last.fill('Not tested')
                 await row.locator('.save-data-task').click()
@@ -195,7 +195,7 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 await page.locator('#login-form button').click(); await playwright.expect(page.locator('#home-screen')).to_be_visible()
                 inspection = (await (await page.request.post(base+'/api/inspections/blank', data={'store_number':'DEFAULTS','address':'Test','city':'Norfolk','state':'VA','start_date':'2026-10-01','completion_date':'2026-10-02'})).json())['id']
                 await page.request.put(base+f'/api/inspections/{inspection}/nfpa-forms/original', data={'name':'Existing NFPA 72','category':'Fire'})
-                await page.locator('#avatar-button').click(button='right'); await page.click('#avatar-menu-option-admin'); await page.click('#admin-tab-compliance')
+                await page.locator('#avatar-button').click(); await page.click('#avatar-menu-option-admin'); await page.click('#admin-tab-compliance')
                 assert await page.locator('.admin-data-section > summary > span').all_text_contents() == ['Store Data','NFPA 72','Compliance']
                 await page.click('#admin-tab-store-data')
                 native = page.locator('.admin-data-section[data-section="store_data"]')
@@ -278,7 +278,7 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 for index in range(3):
                     response = await page.request.post(base+'/api/admin/inspection-tasks',data={'text':f'Compliance field {index}','section':'compliance','input_type':'textbox'})
                     assert response.status==201
-                await page.click('#back-home-from-admin')
+                await page.click('#home-link')
                 await page.click('#home-menu-button'); await page.click('#start-create')
                 await playwright.expect(page.locator('#new-inspector')).to_have_value('Office technician')
                 await playwright.expect(page.locator('label[for="new-inspector"]')).to_have_text('Lead Inspector:')

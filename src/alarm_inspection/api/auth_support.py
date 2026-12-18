@@ -18,6 +18,7 @@ def serialize_user(user: User) -> dict[str, Any]:
         "email": user.email,
         "username": user.username or user.email,
         "is_active": bool(user.is_active),
+        "status": "Active" if user.is_active else ("Archive" if user.is_archived else "Suspended"),
         "is_admin": bool(user.is_admin),
         "force_password_reset": bool(user.force_password_reset),
     }
