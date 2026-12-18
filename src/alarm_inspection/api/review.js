@@ -37,6 +37,9 @@
   const adminDefaultPassword = document.querySelector('#admin-default-password');
   const adminForceResetDefault = document.querySelector('#admin-force-reset-default');
   const adminUsersBody = document.querySelector('#admin-users-body');
+  const resetDialog = document.querySelector('#user-reset-dialog');
+  const resetCancel = document.querySelector('#user-reset-cancel');
+  const resetConfirm = document.querySelector('#user-reset-confirm');
   const adminMessage = document.querySelector('#admin-message');
   const adminAddUserModal = document.querySelector('#admin-add-user-modal');
   const adminAddUserForm = document.querySelector('#admin-add-user-form');
@@ -633,6 +636,7 @@
   window.addEventListener('online', refreshSharedState);
 
   function showScreen(name) {
+    if (name !== 'admin' && resetDialog.open) resetDialog.close();
     reasonsMenu.open = false;
     if (homeMenuWrap) homeMenuWrap.open = false;
     currentScreen = name; viewVersion++; navigationId++;
@@ -1251,6 +1255,62 @@
     return true;
   }
 
+  resetCancel.addEventListener('click', () => resetDialog.close());
+  resetDialog.addEventListener('cancel', event => {
+    if (resetConfirm.disabled) event.preventDefault();
+  });
+  resetDialog.addEventListener('close', () => {
+    if (!resetDialog.open) resetConfirm.onclick = null;
+  });
+
+  function showResetDialog(user, onReset) {
+    const self = user.id === currentUser.id;
+    const title = document.querySelector('#user-reset-title');
+    const description = document.querySelector('#user-reset-description');
+    const error = document.querySelector('#user-reset-error');
+    document.querySelector('#user-reset-name').textContent = user.username;
+    document.querySelector('#user-reset-email').textContent = user.email;
+    resetDialog.classList.remove('complete');
+    title.textContent = self ? 'Reset your password?' : 'Reset password?';
+    description.textContent = self
+      ? 'You’ll be signed out on all devices. Sign in with the default password to choose a new one.'
+      : 'This signs the user out on all devices. They’ll need the default password to sign in and choose a new one.';
+    error.textContent = '';
+    resetCancel.textContent = 'Cancel';
+    resetConfirm.hidden = false;
+    resetConfirm.onclick = async () => {
+      resetCancel.disabled = resetConfirm.disabled = true;
+      resetConfirm.textContent = 'Resetting…';
+      error.textContent = '';
+      try {
+        await onReset();
+      } catch (failure) {
+        error.textContent = failure.message || 'Could not reset the password. Please try again.';
+        return;
+      } finally {
+        resetCancel.disabled = resetConfirm.disabled = false;
+        resetConfirm.textContent = 'Reset Password';
+      }
+      if (!resetDialog.open) return;
+      if (self) {
+        resetDialog.close();
+        currentUser = null;
+        updateUserChrome();
+        showScreen('login');
+        loginMessage.textContent = 'Password reset. Sign in with the default password to choose a new one.';
+        return;
+      }
+      resetDialog.classList.add('complete');
+      title.textContent = 'Password reset';
+      description.textContent = 'The user is signed out. They’ll choose a new password after signing in with the default password.';
+      adminMessage.textContent = `Password reset for ${user.username}.`;
+      resetConfirm.hidden = true;
+      resetCancel.textContent = 'Done';
+      resetCancel.focus();
+    };
+    resetDialog.showModal();
+  }
+
   function adminUserRow(user) {
     const row = document.querySelector('#admin-user-row').content.firstElementChild.cloneNode(true);
     row.dataset.userId = user.id;
@@ -1333,18 +1393,8 @@
         adminMessage.textContent = error.message;
       }
     });
-    reset.addEventListener('click', async () => {
-      if (!window.confirm(`Reset the password for ${user.username} to the current default password? This signs the user out and requires a new password at the next login.`)) return;
-      setMode(false, true);
-      try {
-        await patch({ reset_password: true });
-        adminMessage.textContent = `Password reset for ${user.username}. Use the current default password; a new password is required at next login.`;
-        if (self) await ensureSession();
-      } catch (error) {
-        adminMessage.textContent = error.message;
-      } finally {
-        setMode(false);
-      }
+    reset.addEventListener('click', () => {
+      showResetDialog(user, () => patch({ reset_password: true }));
     });
     setMode(false);
     return row;
@@ -1357,6 +1407,7 @@
       adminMessage.textContent = payload.error || payload.detail || 'Unable to load users.';
       return;
     }
+    if (resetDialog.open) return;
     rememberResponse('/api/admin/users', payload);
     const users = payload.users || [];
     const drafts = new Map(Array.from(adminUsersBody.querySelectorAll('tr.editing'), row => [row.dataset.userId, row]));

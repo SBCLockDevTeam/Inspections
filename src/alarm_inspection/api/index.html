@@ -347,6 +347,47 @@ button:active {
 #admin-user-table .user-actions button { align-self: center; min-height: 32px; padding: 4px 6px; font-size: 13px; }
 #admin-user-table button:disabled { opacity: .4; cursor: default; box-shadow: none; transform: none; }
 #admin-user-table svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+#user-reset-dialog {
+  width: min(26rem, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: clamp(18px, 5vw, 28px);
+  border: 0;
+  border-radius: 20px;
+  background: var(--panel);
+  color: var(--text);
+  text-align: center;
+  box-shadow: 0 18px 64px #0b223f40;
+}
+#user-reset-dialog::backdrop { background: #10243e80; backdrop-filter: blur(4px); }
+#user-reset-dialog .reset-symbol {
+  display: block;
+  margin: 0 auto 14px;
+  padding: 13px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #e7f3ff;
+  color: var(--primary);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#user-reset-dialog .reset-check, #user-reset-dialog.complete .reset-lock { display: none; }
+#user-reset-dialog.complete .reset-check { display: block; color: #13734b; background: #e3f7ed; }
+#user-reset-title { font-size: 1.4rem; margin-bottom: 16px; }
+#user-reset-account { padding: 12px; background: var(--panel-alt); border: 1px solid var(--border); border-radius: 12px; overflow-wrap: anywhere; }
+#user-reset-email { display: block; margin-top: 3px; font-size: .88rem; color: var(--muted); }
+#user-reset-description { margin: 16px 0 0; line-height: 1.5; font-size: .95rem; text-wrap: balance; }
+#user-reset-error:not(:empty) { margin-top: 12px; color: var(--danger); overflow-wrap: anywhere; }
+#user-reset-dialog .reset-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+#user-reset-dialog button { margin: 0; padding: 8px 16px; min-height: 44px; font-size: .94rem; }
+#user-reset-dialog button:disabled { opacity: .6; cursor: wait; }
+#user-reset-dialog button:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+#user-reset-dialog:not(.complete) #user-reset-cancel { background: white; border-color: #c8d5e3; color: var(--text); box-shadow: none; }
+#user-reset-dialog:not(.complete) #user-reset-cancel:hover { background: var(--panel-alt); }
 .table-scroll { overflow-x: auto; max-width: 100%; min-width: 0; }
 #points-table-scroll { width: 100%; margin-top: 12px; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 #points-table-scroll .table { min-width: 760px; margin-top: 0; }
@@ -1241,7 +1282,7 @@ body button:not(.pdf-target) { flex-grow: 0; justify-self: start; align-self: fl
   <td><div class="user-actions">
     <button type="button" class="edit-user secondary" aria-label="Edit user" title="Edit user"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4M4 16l4 4"/></svg></button>
     <button type="button" class="save-user" aria-label="Save user" title="Save user" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h14l4 4v14H3zM7 3v6h9V3M7 21v-8h10v8M13 5v2"/></svg></button>
-    <button type="button" class="reset-user-password secondary">Reset Password</button>
+    <button type="button" class="reset-user-password secondary" aria-haspopup="dialog">Reset Password</button>
   </div></td>
 </tr>
 </template>
@@ -1266,6 +1307,22 @@ body button:not(.pdf-target) { flex-grow: 0; justify-self: start; align-self: fl
 </div>
 
 <div id="admin-add-user-modal" class="modal"><div class="modal-card"><button class="close" id="close-admin-add-user">Close</button><h2>Add User</h2><form id="admin-add-user-form"><div class="form-field"><label for="admin-add-user-id">User ID:</label><input id="admin-add-user-id" type="text" maxlength="255" autocomplete="off" required></div><div class="form-field"><label for="admin-add-user-email">Email:</label><input id="admin-add-user-email" type="email" placeholder="user@example.com" required></div><div class="delete-actions"><button type="submit" id="confirm-admin-add-user" class="primary">OK</button><button type="button" id="cancel-admin-add-user" class="secondary">Cancel</button></div><p id="admin-add-user-message" role="status"></p></form></div></div>
+
+<dialog id="user-reset-dialog" aria-labelledby="user-reset-title" aria-describedby="user-reset-account user-reset-description">
+  <svg class="reset-symbol reset-lock" viewBox="0 0 24 24" aria-hidden="true">
+    <rect x="5" y="10" width="14" height="11" rx="2.5"/>
+    <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>
+  </svg>
+  <svg class="reset-symbol reset-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>
+  <h2 id="user-reset-title" aria-live="polite">Reset password?</h2>
+  <div id="user-reset-account"><strong id="user-reset-name"></strong><span id="user-reset-email"></span></div>
+  <p id="user-reset-description"></p>
+  <div id="user-reset-error" role="alert"></div>
+  <div class="reset-actions">
+    <button type="button" id="user-reset-cancel" autofocus>Cancel</button>
+    <button type="button" id="user-reset-confirm">Reset Password</button>
+  </div>
+</dialog>
 
 <div id="new-inspection-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="new-inspection-title"><div class="modal-card">
 <h2 id="new-inspection-title">Create New Inspection</h2>
