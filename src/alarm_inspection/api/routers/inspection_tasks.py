@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 
 from alarm_inspection.api.conflicts import lock_inspection, checklist_revision
 from alarm_inspection.api.auth_support import require_admin
-from alarm_inspection.inspection_fields import native_fields, save_native_field, definition_lock
+from alarm_inspection.inspection_fields import native_fields, save_native_field, save_store_types, definition_lock
 from alarm_inspection.domain.inspection_fields import validate_native_default
 from alarm_inspection.domain.checklist import CHECKBOX_CHOICES, effective_answer, validate_default, validate_options, validate_answer
 from alarm_inspection.domain.inspection_sections import InspectionSection
@@ -79,6 +79,7 @@ class NativeFieldUpdate(BaseModel):
     model_config = {'extra': 'forbid'}
     text: StrictStr = Field(min_length=1, max_length=200)
     default_value: StrictStr = Field(max_length=500)
+    options: list[StrictStr] | None = Field(default=None, max_length=50)
 
 
 def serialize_task(task):
@@ -105,22 +106,30 @@ def create_admin_router(store):
     def edit_native_field(field_key: str, payload: NativeFieldUpdate):
         with store.begin() as session:
             definition_lock(session)
-            field = next((field for field in native_fields(session) if field['native_field'] == field_key), None)
+            fields = native_fields(session)
+            field = next((item for item in fields if item['native_field'] == field_key), None)
             if field is None:
                 raise HTTPException(status_code=404, detail='Store Data field not found.')
             label = ' '.join(payload.text.split())
             if not label:
                 raise HTTPException(status_code=422, detail='A field label is required.')
             try:
-                value = validate_native_default(field_key, payload.default_value)
+                if payload.options is not None:
+                    if field_key != 'store_type':
+                        raise ValueError('Only Store Type accepts dropdown choices.')
+                    field['options'] = validate_options('dropdown', payload.options)
+                    if any(len(choice) > field['max_length'] for choice in field['options']):
+                        raise ValueError(f"Store Type choices must be at most {field['max_length']} characters.")
+                value = validate_native_default(field_key, payload.default_value, field['options'])
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
             field.update(text=label, default_value=value)
-            dates = {item['native_field']: item['default_value'] for item in native_fields(session)}
-            dates[field_key] = value
+            dates = {item['native_field']: item['default_value'] for item in fields}
             if dates['start_date'] and dates['completion_date'] and dates['completion_date'] < dates['start_date']:
                 raise HTTPException(status_code=422, detail='End Date default must be on or after Start Date default.')
             save_native_field(session, field)
+            if payload.options is not None:
+                save_store_types(session, field['options'])
         return {'task': field}
 
     @router.post("", status_code=201)

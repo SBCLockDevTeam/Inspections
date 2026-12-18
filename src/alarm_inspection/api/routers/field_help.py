@@ -6,6 +6,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, StrictBool
+from alarm_inspection.api.auth_support import phone_browser
 from alarm_inspection.api.common import UPLOAD_ROOT
 from alarm_inspection.api.routers.inspection_tasks import admin_only, serialize_task
 from alarm_inspection.inspection_fields import native_fields, definition_lock
@@ -117,7 +118,8 @@ def create_router(store):
             if item is None:
                 raise HTTPException(404)
             help_row = session.get(FieldHelp, item.field_id)
-            if not request.state.current_user.is_admin and (not help_row or not help_row.enabled or ident not in [m['id'] for m in json.loads(help_row.media_json)]):
+            can_preview = request.state.current_user.is_admin and not phone_browser(request)
+            if not can_preview and (not help_row or not help_row.enabled or ident not in [m['id'] for m in json.loads(help_row.media_json)]):
                 raise HTTPException(404)
             return FileResponse(root / item.id, media_type=item.content_type, headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
 

@@ -10,7 +10,7 @@ from sqlalchemy import and_, or_, func
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse, Response
 
-from alarm_inspection.api.auth_support import get_user_from_request, serialize_user
+from alarm_inspection.api.auth_support import get_user_from_request, session_user
 from alarm_inspection.api.security import SESSION_COOKIE, password_record, verify_password
 from alarm_inspection.storage import User, UserSession
 
@@ -19,7 +19,7 @@ def create_router(store) -> APIRouter:
     router = APIRouter(prefix="/api/auth", tags=["auth"])
 
     @router.post("/login")
-    def login(payload: dict = Body(default={})) -> Response:
+    def login(request: Request, payload: dict = Body(default={})) -> Response:
         login_id = str(payload.get("username") or payload.get("email") or "").strip()
         password = str(payload.get("password") or "")
         if not login_id or not password:
@@ -44,7 +44,7 @@ def create_router(store) -> APIRouter:
                     expires_at=now + timedelta(hours=24),
                 )
             )
-            response = JSONResponse(content={"user": serialize_user(user)})
+            response = JSONResponse(content={"user": session_user(request, user)})
             response.set_cookie(
                 key=SESSION_COOKIE,
                 value=token,
@@ -60,7 +60,7 @@ def create_router(store) -> APIRouter:
         user = get_user_from_request(store, request, SESSION_COOKIE)
         if user is None:
             return {"authenticated": False}
-        return {"authenticated": True, "user": serialize_user(user)}
+        return {"authenticated": True, "user": session_user(request, user)}
 
     @router.post("/logout")
     def logout(request: Request) -> Response:
@@ -98,6 +98,6 @@ def create_router(store) -> APIRouter:
             db_user.force_password_reset = False
             session.query(UserSession).filter(UserSession.user_id == db_user.id,
                                              UserSession.session_token != token).delete(synchronize_session=False)
-            return JSONResponse(content={"status": "password_reset", "user": serialize_user(db_user)})
+            return JSONResponse(content={"status": "password_reset", "user": session_user(request, db_user)})
 
     return router

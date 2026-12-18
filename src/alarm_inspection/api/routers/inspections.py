@@ -27,6 +27,7 @@ from alarm_inspection.api.routers.inspections_templates import register_template
 from alarm_inspection.api.panel_types import resolve_panel_type
 from alarm_inspection.domain.inspection_names import normalize_city, normalize_state, build_inspection_name
 from alarm_inspection.domain.inspection_status import InspectionStatus, InspectionReason
+from alarm_inspection.inspection_fields import native_fields
 from alarm_inspection.storage import (
     Inspection,
     PointList,
@@ -117,7 +118,6 @@ def create_router(store) -> APIRouter:
 
     @router.get('/field-definitions')
     def field_definitions():
-        from alarm_inspection.inspection_fields import native_fields
         with store() as session:
             return {'fields': native_fields(session)}
 
@@ -126,6 +126,9 @@ def create_router(store) -> APIRouter:
         inspection_id = str(uuid4())
         created_at = datetime.now(timezone.utc)
         with store.begin() as session:
+            if 'store_type' not in payload.model_fields_set:
+                field = next(item for item in native_fields(session) if item['native_field'] == 'store_type')
+                payload.store_type = field['default_value'] or field['options'][0]
             if find_inspection_identity_conflict(
                 session, payload.store_type, payload.store_number, payload.start_date
             ):

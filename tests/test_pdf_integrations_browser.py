@@ -115,7 +115,8 @@ def test_admin_exact_targets_conflicts_and_publication(browser_app):
                 await playwright.expect(page.locator('#integration-message')).to_contain_text('published and activated',timeout=10000)
                 assert client.get('/api/admin/integrations').json()['integrations'][0]['versions'][0]['status']=='published'
                 await page.set_viewport_size({'width':390,'height':844})
-                assert await page.locator('#integration-editor').is_visible()
+                await playwright.expect(page.locator('#integration-editor')).to_be_hidden()
+                await playwright.expect(page.locator('#home-screen')).to_be_visible()
                 assert not errors
             finally:await browser.close()
     asyncio.run(check())

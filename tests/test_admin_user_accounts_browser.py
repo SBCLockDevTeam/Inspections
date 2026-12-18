@@ -10,6 +10,49 @@ from test_panel_category_browser import category_browser_app, panel_app
 pytestmark = pytest.mark.skipif(os.getenv('INSPECTIONS_RUN_BROWSER_TESTS') != '1', reason='Opt-in real browser tests')
 
 
+def test_admin_access_tracks_online_state_and_phone_layout(category_browser_app):
+    base, inspection, _ = category_browser_app
+
+    async def check():
+        async with playwright.async_playwright() as p:
+            browser = await p.chromium.launch(headless=True, args=['--no-sandbox'])
+            try:
+                page = await browser.new_page(viewport={'width': 390, 'height': 844})
+                await login(page, base)
+                admin = page.locator('#avatar-menu-option-admin')
+                home = page.locator('#home-screen')
+                await page.click('#avatar-button')
+                await playwright.expect(page.locator('#avatar-menu-option-logout')).to_be_visible()
+                await playwright.expect(admin).to_be_hidden()
+                await page.set_viewport_size({'width': 1280, 'height': 900})
+                await admin.click()
+                await page.click('#open-admin-add-user')
+                await page.context.set_offline(True)
+                await playwright.expect(home).to_be_visible()
+                await playwright.expect(page.locator('#admin-add-user-modal')).to_be_hidden()
+                await page.click('#avatar-button')
+                await playwright.expect(admin).to_be_hidden()
+                await page.context.set_offline(False)
+                await admin.click()
+                await page.locator('#admin-users-body .reset-user-password').first.click()
+                await playwright.expect(page.locator('#user-reset-dialog')).to_be_visible()
+                await page.set_viewport_size({'width': 390, 'height': 844})
+                await playwright.expect(home).to_be_visible()
+                await playwright.expect(page.locator('#user-reset-dialog')).to_be_hidden()
+                await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{inspection}"]').click()
+                await page.click('#inspection-menu-button')
+                await playwright.expect(page.locator('#rename-inspection')).to_be_hidden()
+                phone = await browser.new_page(viewport={'width': 932, 'height': 430},
+                                               user_agent='Mozilla/5.0 (Android) Mobile Safari')
+                await login(phone, base)
+                await phone.click('#avatar-button')
+                await playwright.expect(phone.locator('#avatar-menu-option-admin')).to_be_hidden()
+                await playwright.expect(phone.locator('#avatar-menu-option-logout')).to_be_visible()
+            finally:
+                await browser.close()
+    asyncio.run(check())
+
+
 def test_admin_user_controls_and_login(category_browser_app, panel_app):
     base, inspection, store = category_browser_app
     client, _ = panel_app
@@ -33,7 +76,7 @@ def test_admin_user_controls_and_login(category_browser_app, panel_app):
                 await playwright.expect(points.first).to_be_visible()
                 sizes = """rows => rows.map(row => [row.offsetHeight, row.querySelector('button').offsetHeight])"""
                 point_sizes = {}
-                for width in (390, 1280):
+                for width in (768, 1280):
                     await page.set_viewport_size({'width': width, 'height': 900})
                     point_sizes[width] = await points.evaluate_all(sizes)
                     assert await points.evaluate_all('''rows => rows.every(row => {
@@ -113,7 +156,7 @@ def test_admin_user_controls_and_login(category_browser_app, panel_app):
                 await playwright.expect(dialog).not_to_be_visible()
                 account = next(u for u in client.get('/api/admin/users').json()['users'] if u['id'] == user_id)
                 assert not account['force_password_reset']
-                await page.set_viewport_size({'width': 320, 'height': 640})
+                await page.set_viewport_size({'width': 768, 'height': 900})
                 await reset.click()
                 assert await dialog.evaluate('el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth')
                 assert (await confirm.bounding_box())['width'] < 200
@@ -129,9 +172,7 @@ def test_admin_user_controls_and_login(category_browser_app, panel_app):
                 await page.set_viewport_size({'width': 1280, 'height': 900})
                 await playwright.expect(page.locator('#admin-message')).to_contain_text('Password reset for Inspector-007')
                 await page.screenshot(path='/tmp/inspections-admin-users-desktop.png', full_page=True)
-                await page.set_viewport_size({'width': 390, 'height': 844})
                 assert await page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
-                await page.screenshot(path='/tmp/inspections-admin-users-mobile.png', full_page=True)
                 tech = await browser.new_page()
                 await tech.goto(base)
                 await tech.fill('#login-email', 'Inspector-007')

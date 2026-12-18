@@ -413,6 +413,29 @@ def test_native_default_validation_preserves_inspection_rules(task_app, field, v
     assert result.status_code == 422
 
 
+def test_store_type_choices_and_defaults_preserve_existing_values(task_app):
+    client, _ = task_app
+    original = make_inspection(client)
+    path = '/api/admin/inspection-tasks/builtin/store_type'
+    values = [f'{i:02d}' + 'x' * 78 for i in range(50)]
+    payload = {'text': 'Format', 'default_value': values[-1], 'options': values}
+    assert client.patch(path, json=payload).status_code == 200
+    assert client.get('/api/inspections/field-definitions').json()['fields'][1]['options'] == values
+    new = make_inspection(client, '0043')
+    assert client.get(f'/api/inspections/{new}').json()['store_type'] == values[-1]
+    for choices in ([], [''], ['Shop', ' shop '], ['X' * 81], values + ['Extra']):
+        assert client.patch(path, json={**payload, 'options': choices, 'default_value': ''}).status_code == 422
+    assert client.patch(path, json={**payload, 'options': ['Depot']}).status_code == 422
+    assert client.get('/api/admin/inspection-tasks').json()['builtin_fields'][1]['options'] == values
+    assert client.patch(path, json={**payload, 'default_value': '', 'options': [' Depot ', 'Shop']}).status_code == 200
+    assert client.patch(path, json={'text': 'Store Type', 'default_value': 'Shop'}).status_code == 200
+    field = client.get(f'/api/inspections/{original}/checklist').json()['builtin_fields'][1]
+    assert field['options'] == ['Depot', 'Shop']
+    assert field['default_value'] == 'Shop'
+    assert client.get(f'/api/inspections/{original}').json()['store_type'] == 'Walmart - Supercenter'
+    assert client.get(f'/api/inspections/{new}').json()['store_type'] == values[-1]
+
+
 def test_native_dates_and_mixed_store_order_are_atomic(task_app):
     client, store = task_app
     for field,value in [('start_date','2026-10-10'),('completion_date','2026-10-11')]:

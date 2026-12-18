@@ -282,6 +282,9 @@
   let suppressInspectionDetailsSave = false;
   let inspectionDetailsSaveQueue = Promise.resolve();
   let currentUser = null;
+  const phoneLayout = window.matchMedia('(max-width: 767px), (pointer: coarse) and (max-height: 540px)');
+  const canAdminister = () => currentUser?.is_admin && currentUser.admin_available
+    && !currentUser.force_password_reset && navigator.onLine && !phoneLayout.matches;
   let expiredView = null;
   let adminTaskActor = null;
   let tableEditable = false;
@@ -493,7 +496,6 @@
         return;
       }
       currentUser = session.user; updateUserChrome();
-      if (currentScreen === 'admin' && !currentUser.is_admin) { showScreen('home'); await loadInspections(); return; }
       if (currentScreen === 'home') await collection('/api/inspections', homeScreen, loadInspections, false);
       if (!valid()) return;
       await collection('/api/point-lists/types', lists, loadPanelTypes);
@@ -540,7 +542,9 @@
         for (const [key, control] of Object.entries(detailFields())) {
           const value = String(result[key] ?? '');
           if (control !== document.activeElement && (!fieldBaselines.has(control) || control.value === fieldBaselines.get(control))) {
-            control.value = value; fieldBaselines.set(control, value);
+            if (control === inspectionStoreType) setInspectionStoreType(value);
+            else control.value = value;
+            fieldBaselines.set(control, value);
           }
         }
         renderPanels(result.panels || []);
@@ -633,9 +637,25 @@
   }
   window.setInterval(refreshSharedState, 3000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshSharedState(); });
-  window.addEventListener('online', refreshSharedState);
+  window.addEventListener('online', () => { updateAdminAccess(); refreshSharedState(); });
+  window.addEventListener('offline', updateAdminAccess);
+  phoneLayout.addEventListener('change', updateAdminAccess);
+
+  function updateAdminAccess() {
+    const available = Boolean(canAdminister());
+    adminMenuOption.classList.toggle('hidden', !available);
+    document.querySelector('#rename-inspection').classList.toggle('hidden', !available);
+    if (available) return;
+    if (renameDialog.open) renameDialog.close();
+    if (currentScreen === 'admin') {
+      closeAdminAddUserModal();
+      document.querySelectorAll('dialog.field-help-dialog[open]').forEach(dialog => dialog.close());
+      showScreen('home');
+    }
+  }
 
   function showScreen(name) {
+    if (name === 'admin' && !canAdminister()) name = 'home';
     if (name !== 'admin' && resetDialog.open) resetDialog.close();
     reasonsMenu.open = false;
     if (homeMenuWrap) homeMenuWrap.open = false;
@@ -667,7 +687,7 @@
   }
 
   function updateUserChrome() {
-    document.querySelector("#rename-inspection").classList.toggle("hidden", !currentUser?.is_admin);
+    updateAdminAccess();
     if (adminTaskActor !== (currentUser?.id || null)) {
       adminUsersBody.replaceChildren();
       // Private definition edits must not survive an account/session change.
@@ -683,7 +703,6 @@
       if (activeUserLabel) {
         activeUserLabel.textContent = '';
       }
-      adminMenuOption?.classList.add('hidden');
       return;
     }
     userBar?.classList.remove('hidden');
@@ -694,7 +713,6 @@
       const id = (currentUser.username || currentUser.email || '').slice(0, 2).replace(/[^a-zA-Z]/g, '').toUpperCase();
       avatarButton.textContent = id || 'U';
     }
-    adminMenuOption?.classList.toggle('hidden', !currentUser.is_admin);
   }
 
   function taskError(result, fallback) {
@@ -712,7 +730,7 @@
 
   const normalizeChoice = value => value.trim().replace(/\s+/g, ' ');
   let choiceEditorId = 0;
-  function createTaskOptionsEditor(root, typeSelect, options, toggle) {
+  function createTaskOptionsEditor(root, typeSelect, options, toggle, maxLength = 120) {
     const collapsible = Boolean(toggle);
     root.classList.add('task-options-editor');
     root.id = `task-choices-${++choiceEditorId}`;
@@ -776,6 +794,7 @@
     function append(value = '') {
       const row = document.querySelector('#choice-editor-item').content.firstElementChild.cloneNode(true);
       const input = row.querySelector('.task-option-input');
+      input.maxLength = maxLength;
       input.value = value;
       for (const direction of ['up', 'down']) {
         const move = row.querySelector(`.move-task-choice-${direction}`);
@@ -920,8 +939,10 @@
     } finally { delete body.dataset.reordering; }
   }
 
+  const usesFieldGrid = section => ['store_data', 'compliance'].includes(section);
+
   function makeAdminTaskRow(task, section) {
-    const compliance = section === 'compliance';
+    const fieldGrid = usesFieldGrid(section);
     const row = document.createElement('tr');
     if (task.id) row.dataset.taskId = task.id;
     else row.dataset.checklistDirty = 'true';
@@ -963,12 +984,13 @@
     if (task.native_field) {
       if (task.input_type === 'date') type.add(new Option('Date', 'date'));
       type.value = task.input_type; type.disabled = true;
-      type.title = 'Built-in field type preserves existing inspection validation.';
+      type.title = 'Built-in field type. You can edit the label and default.';
     }
     typeCell.append(type);
+    const editableChoices = !task.native_field || task.native_field === 'store_type';
     const optionsRoot = document.createElement('div');
     let choicesCell, panel, toggle;
-    if (compliance) {
+    if (fieldGrid) {
       type.querySelector('[value="checkbox"]').textContent = 'Checkbox';
       choicesCell = document.createElement('td');
       choicesCell.className = 'task-choices-cell';
@@ -976,6 +998,10 @@
       toggle.type = 'button';
       toggle.className = 'toggle-task-choices';
       toggle.innerHTML = '<span></span><svg aria-hidden="true"><use href="#icon-chevron"/></svg>';
+      if (!editableChoices) {
+        toggle.hidden = true;
+        optionsRoot.classList.add('hidden');
+      }
       choicesCell.append(toggle);
       panel = document.createElement('td');
       panel.className = 'task-choice-panel';
@@ -984,15 +1010,12 @@
     } else {
       typeCell.append(optionsRoot);
     }
-    const editor = task.native_field ? {values: () => task.options || [], valid: () => true} : createTaskOptionsEditor(optionsRoot, type, task.options || [], toggle);
+    const editor = editableChoices
+      ? createTaskOptionsEditor(optionsRoot, type, task.options || [], toggle, task.max_length)
+      : {values: () => [], valid: () => true};
     const defaultCell = document.createElement('td');
     const defaultValue = taskDefaultEditor(defaultCell, type, optionsRoot, task.default_value || '');
-    if (task.native_field) {
-      const control = defaultCell.firstElementChild;
-      control.maxLength = task.max_length;
-      if (task.input_type === 'dropdown') for (const choice of task.options) control.add(new Option(choice, choice));
-      control.value = task.default_value || '';
-    }
+    if (task.native_field && !editableChoices) defaultCell.firstElementChild.maxLength = task.max_length;
     const activeCell = document.createElement('td');
     const active = document.createElement('input');
     active.type = 'checkbox'; active.checked = task.active ?? true; active.className = 'admin-task-active'; active.setAttribute('aria-label', 'Task active');
@@ -1005,7 +1028,7 @@
     save.setAttribute('aria-label', 'Save task'); save.title = 'Save task';
     const remove = document.createElement('button');
     remove.type = 'button'; remove.className = 'secondary delete-data-task'; remove.textContent = '×'; remove.setAttribute('aria-label', 'Delete task'); remove.title = 'Delete task';
-    if (compliance) {
+    if (fieldGrid) {
       remove.innerHTML = '<svg aria-hidden="true"><use href="#icon-trash"/></svg>';
       const snapshot = () => JSON.stringify([text.value, type.value, editor.values(), defaultValue(), active.checked]);
       const saved = snapshot();
@@ -1028,6 +1051,9 @@
       try {
         const url = task.native_field ? `/api/admin/inspection-tasks/builtin/${task.native_field}` : '/api/admin/inspection-tasks' + (task.id ? `/${task.id}` : '');
         const payload = task.native_field ? {text: text.value, default_value: defaultValue()} : {text: text.value, section, input_type: type.value, options: editor.values(), default_value: defaultValue(), ...(task.id ? {active: active.checked} : {})};
+        if (task.native_field === 'store_type' && JSON.stringify(editor.values()) !== JSON.stringify(task.options)) {
+          payload.options = editor.values();
+        }
         const response = await fetch(url, {
           method: task.id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
@@ -1062,9 +1088,9 @@
     });
     actions.append(save, remove);
     row.append(handleCell, textCell, typeCell);
-    if (compliance) row.append(choicesCell);
+    if (fieldGrid) row.append(choicesCell);
     row.append(defaultCell, activeCell, actions);
-    if (compliance) row.append(panel);
+    if (fieldGrid) row.append(panel);
     return row;
   }
 
@@ -1077,8 +1103,8 @@
     const table = document.createElement('table'); table.className = 'table';
     const head = document.createElement('thead');
     const header = document.createElement('tr');
-    const columns = section === 'compliance' ? ['Type', 'Choices'] : ['Type & Choices'];
-    for (const title of ['', 'Task', ...columns, 'Default', 'Active', 'Actions']) { const th = document.createElement('th'); th.textContent = title; header.append(th); }
+    const columns = usesFieldGrid(section) ? ['Type', 'Choices'] : ['Type & Choices'];
+    for (const title of ['', section === 'store_data' ? 'Label' : 'Task', ...columns, 'Default', 'Active', 'Actions']) { const th = document.createElement('th'); th.textContent = title; header.append(th); }
     head.append(header);
     const body = document.createElement('tbody'); body.dataset.section = section; adminSectionBodies.set(section, body);
     add.addEventListener('click', event => {
@@ -1123,13 +1149,30 @@
     }
   }
 
-  function applyNativeFieldDefinitions(fields) {
+  function setInspectionStoreType(value) {
+    // An existing inspection can still reference a retired choice.
+    inspectionStoreType.querySelector('[data-retired]')?.remove();
+    if (value && ![...inspectionStoreType.options].some(option => option.value === value)) {
+      const previous = new Option(value + ' (previous choice)', value);
+      previous.dataset.retired = 'true';
+      inspectionStoreType.add(previous);
+    }
+    inspectionStoreType.value = value;
+  }
+
+  function applyNativeFieldDefinitions(fields, creating = false) {
     for (const field of fields || []) {
       const control = detailFields()[field.native_field];
       if (!control) continue;
       document.querySelector(`label[for="${control.id}"]`).textContent = `${field.text}:`;
       const createControl = newInspectionForm.elements[field.native_field];
       if (createControl) newInspectionForm.querySelector(`label[for="${createControl.id}"]`).textContent = `${field.text}:`;
+      if (field.native_field === 'store_type') {
+        const selected = control.value;
+        const select = creating ? createControl : control;
+        select.replaceChildren(...field.options.map(choice => new Option(choice, choice)));
+        if (!creating && selected) setInspectionStoreType(selected);
+      }
     }
   }
 
@@ -1266,6 +1309,7 @@
     const section = {'store-data':'store_data', nfpa72:'nfpa72', compliance:'compliance'}[name];
     const tasksPanel = document.querySelector('#admin-panel-inspection-tasks');
     tasksPanel.classList.toggle('hidden', !section);
+    tasksPanel.classList.toggle('field-grid', usesFieldGrid(section));
     if (section) {
       document.querySelector('#admin-panel-' + name).append(tasksPanel);
       for (const group of inspectionTasksBody.querySelectorAll('.admin-data-section')) group.hidden = group.dataset.section !== section;
@@ -1359,12 +1403,13 @@
   });
 
   async function openAdminScreen() {
+    if (!canAdminister()) return;
     adminMessage.textContent = '';
     showAdminTab('users');
     closeAdminAddUserModal();
     const requestId = ++navigationId;
     await loadAdminSettings();
-    if (requestId !== navigationId) return;
+    if (requestId !== navigationId || !canAdminister()) return;
     await loadAdminUsers();
     if (requestId === navigationId) showScreen('admin');
   }
@@ -1428,8 +1473,7 @@
         resetCancel.disabled = resetConfirm.disabled = false;
         resetConfirm.textContent = 'Reset Password';
       }
-      if (!resetDialog.open) return;
-      if (self) {
+      if (self && currentUser?.id === user.id) {
         resetDialog.close();
         currentUser = null;
         updateUserChrome();
@@ -1437,6 +1481,7 @@
         loginMessage.textContent = 'Password reset. Sign in with the default password to choose a new one.';
         return;
       }
+      if (!resetDialog.open) return;
       resetDialog.classList.add('complete');
       title.textContent = 'Password reset';
       description.textContent = 'The user is signed out. They’ll choose a new password after signing in with the default password.';
@@ -1490,7 +1535,7 @@
       if (!response.ok) throw new Error(result.error || result.detail || 'Updating user failed.');
       user = result.user;
       if (self && currentUser?.id === user.id) {
-        currentUser = user;
+        currentUser = {...currentUser, ...user};
         updateUserChrome();
       }
     }
@@ -2479,7 +2524,7 @@
   const cancelName = document.querySelector('#cancel-inspection-name');
   let renameTarget = null;
   document.querySelector('#rename-inspection').addEventListener('click', () => {
-    if (!currentUser?.is_admin || !currentInspectionId) return;
+    if (!canAdminister() || !currentInspectionId) return;
     closeInspectionMenu();
     renameTarget = {id: currentInspectionId, name: inspectionName.textContent};
     renameInput.value = renameTarget.name;
@@ -2491,7 +2536,7 @@
   renameDialog.addEventListener('cancel', event => { if (saveName.disabled) event.preventDefault(); });
   document.querySelector('#rename-inspection-form').addEventListener('submit', async event => {
     event.preventDefault();
-    if (!renameTarget || saveName.disabled) return;
+    if (!canAdminister() || !renameTarget || saveName.disabled) return;
     const target = renameTarget;
     saveName.disabled = cancelName.disabled = true;
     try {
@@ -2681,7 +2726,7 @@
       inspectionStoreNumber.value = inspection.store_number || '';
     }
     if (inspectionStoreType) {
-      inspectionStoreType.value = inspection.store_type || 'Walmart - Supercenter';
+      setInspectionStoreType(inspection.store_type || '');
     }
     if (inspectionAddress) {
       inspectionAddress.value = inspection.address || '';
@@ -2881,9 +2926,6 @@
   });
 
   adminMenuOption?.addEventListener('click', async () => {
-    if (!currentUser?.is_admin) {
-      return;
-    }
     avatarMenu?.classList.add('hidden');
     await openAdminScreen();
   });
@@ -2982,7 +3024,7 @@
     const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     newInspectionForm.elements.start_date.value = localDate;
     newInspectionForm.elements.completion_date.value = localDate;
-    applyNativeFieldDefinitions(fields);
+    applyNativeFieldDefinitions(fields, true);
     for (const field of fields) if (field.default_value) newInspectionForm.elements[field.native_field].value = field.default_value;
     newInspectionMessage.textContent = '';
     newInspectionModal.classList.add('open');

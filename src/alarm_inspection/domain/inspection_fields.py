@@ -18,7 +18,7 @@ NATIVE_FIELDS = [
 ]
 
 
-def validate_native_default(field, value):
+def validate_native_default(field, value, options=STORE_TYPES):
     definition = next(item for item in NATIVE_FIELDS if item[0] == field)
     value = value.strip()
     if len(value) > definition[3]:
@@ -26,7 +26,7 @@ def validate_native_default(field, value):
     if value and definition[2] == 'date':
         if date.fromisoformat(value).isoformat() != value:
             raise ValueError('Choose a date in YYYY-MM-DD format.')
-    if value and field == 'store_type' and value not in STORE_TYPES:
+    if value and field == 'store_type' and value not in options:
         raise ValueError('Choose a current Store Type.')
     if value and field == 'state':
         value = normalize_state(value)

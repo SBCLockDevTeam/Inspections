@@ -138,8 +138,24 @@ def get_user_from_request(store, request: "Request", session_cookie: str) -> Use
         return user
 
 
+def phone_browser(request: "Request") -> bool:
+    # Browser-reported device hints supplement the role check, not device attestation.
+    agent = request.headers.get("user-agent", "").lower()
+    return (
+        request.headers.get("sec-ch-ua-mobile") == "?1"
+        or any(marker in agent for marker in ("iphone", "ipod", "windows phone"))
+        or ("android" in agent and "mobile" in agent)
+    )
+
+
+def session_user(request: "Request", user: User) -> dict[str, Any]:
+    return {**serialize_user(user), "admin_available": bool(user.is_admin) and not phone_browser(request)}
+
+
 def require_admin(request: "Request") -> User:
     user = getattr(request.state, "current_user", None)
     if user is None or not bool(user.is_admin):
         raise PermissionError("Admin privileges are required.")
+    if phone_browser(request):
+        raise PermissionError("Administration is unavailable on phones.")
     return user

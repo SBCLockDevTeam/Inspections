@@ -1,5 +1,11 @@
 # Decision Log
 
+## Administration access and Store Data settings
+
+Administration and Rename Inspection require an online admin session. The app hides them on screens under 768 CSS pixels wide and on short landscape touch screens. The server also checks the browser's mobile client hint and phone user agent. Those signals are self-reported. They supplement the existing account permissions and cannot prove the physical device type. Technicians can continue to use inspection forms and published help on phones.
+
+In Administration → Store Data, edit a label or default directly. Open the choice count to edit or reorder Store Type choices, then select the disk on that row. New inspections use the configured default or first choice. An existing inspection retains a removed choice until an inspector changes it. Built-in field types, validation and PDF source identities stay fixed.
+
 ## December 17, 2026 — Resolve review findings 1, 2, 6, 7, 8 and 9
 
 Block address reassignment into retained accepted evidence. Bind explicit complete upload reviews to expiring server-owned previews. Reject edits without concurrency preconditions; preserve private browser drafts through conflicts and same-user reauthentication. Use 24-hour server sessions. Stop writing preview workbooks to disk and provide conservative legacy cleanup. Separate readiness from liveness and use readiness for deployment checks. These changes require refreshed clients; legacy create-with-upload is retired rather than retaining a validation bypass. Verify locally before production approval.

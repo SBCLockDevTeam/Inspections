@@ -33,6 +33,24 @@ def create_user(client, username='Tech 42', email='tech@example.com'):
     return response.json()['user']
 
 
+@pytest.mark.parametrize('headers', [
+    {'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS) Mobile Safari'},
+    {'User-Agent': 'Mozilla/5.0 (Linux; Android 14) Chrome Mobile Safari'},
+    {'Sec-CH-UA-Mobile': '?1'},
+])
+def test_phone_admin_can_work_on_inspections_but_cannot_administer(accounts, headers):
+    client, _ = accounts
+    session = client.get('/api/auth/me', headers=headers).json()['user']
+    assert session['is_admin'] and not session['admin_available']
+    for path in ('users', 'settings', 'inspection-tasks', 'help', 'integrations'):
+        assert client.get('/api/admin/' + path, headers=headers).status_code == 403
+    assert client.post('/api/admin/panel-types', json={'name': 'Denied'}, headers=headers).status_code == 403
+    assert client.get('/api/inspections', headers=headers).status_code == 200
+    assert client.get('/api/inspections/field-definitions', headers=headers).status_code == 200
+    assert client.get('/api/auth/me').json()['user']['admin_available']
+    assert client.get('/api/admin/users').status_code == 200
+
+
 def test_ids_required_email_and_rename(accounts):
     client, store = accounts
     for payload in ({'email': 'x@example.com'}, {'username': 'x'}, {'username': 'x', 'email': 'bad'}, {'username': '  ', 'email': 'x@example.com'}):

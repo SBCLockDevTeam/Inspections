@@ -1,4 +1,4 @@
-"""Phone-sized help authoring, popup return, and multiple NFPA forms."""
+"""Desktop help authoring, phone popup return, and multiple NFPA forms."""
 import asyncio
 import os
 import socket
@@ -27,7 +27,7 @@ def test_mobile_help_and_independent_forms(tmp_path, monkeypatch):
         async with playwright.async_playwright() as p:
             browser=await p.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.getenv('INSPECTIONS_TEST_CHROMIUM'))
             try:
-                page=await browser.new_page(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
+                page=await browser.new_page()
                 errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
                 base=f'http://127.0.0.1:{sock.getsockname()[1]}'
                 await page.goto(base)
@@ -63,7 +63,19 @@ def test_mobile_help_and_independent_forms(tmp_path, monkeypatch):
                 await playwright.expect(dialog.locator('video')).to_have_count(1)
                 await dialog.get_by_role('button',name='Save help',exact=True).click()
                 await playwright.expect(dialog).to_have_count(0)
-                await page.click('#home-link');await page.click('#home-menu-button'); await page.click('#refresh-inspections');await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{ident}"]').click()
+                # Configure help on desktop and read it from a separate phone browser.
+                page=await browser.new_page(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,
+                                            user_agent='Mozilla/5.0 (iPhone) Mobile Safari')
+                page.on('pageerror',lambda error:errors.append(str(error)))
+                await page.goto(base)
+                await page.fill('#login-email','john.porter@securitybuildingcontrols.com')
+                await page.fill('#login-password','TestBootstrapPassword42!')
+                await page.locator('#login-form button').click()
+                await page.click('#avatar-button')
+                await playwright.expect(page.locator('#avatar-menu-option-admin')).to_be_hidden()
+                await playwright.expect(page.locator('#avatar-menu-option-logout')).to_be_visible()
+                await page.click('#avatar-button')
+                await page.locator(f'#inspection-dashboard-body a[data-inspection-id="{ident}"]').click()
                 await page.click('#inspection-tab-nfpa72');await page.fill(control,'Original panel');await page.locator(control).press('Tab')
                 await playwright.expect(page.locator('#checklist-message')).to_contain_text('saved')
                 await page.get_by_role('button',name='Help: Service reference:',exact=True).click()
