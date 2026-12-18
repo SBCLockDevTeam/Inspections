@@ -44,6 +44,17 @@ def test_save_creates_one_complete_inspection_and_rejects_duplicate(inspection_a
     assert len(client.get("/api/inspections").json()) == 1
 
 
+def test_create_without_start_or_end_date(inspection_app):
+    client, _, _ = inspection_app
+    payload = new_inspection()
+    del payload["start_date"], payload["completion_date"]
+    before = datetime.now(timezone.utc).date().isoformat()
+    result = client.post("/api/inspections/blank", json=payload).json()
+    details = client.get(f"/api/inspections/{result['id']}").json()
+    assert details["start_date"] in (before, datetime.now(timezone.utc).date().isoformat())
+    assert details["completion_date"] == details["start_date"]
+
+
 @pytest.mark.parametrize("changes", [{"store_number": " "}, {"address": ""},
                                       {"completion_date": "2026-10-20"}, {"city": " "}, {"state": "XX"}])
 def test_invalid_save_adds_nothing(inspection_app, changes):

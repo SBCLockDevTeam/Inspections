@@ -3045,16 +3045,14 @@
     } catch (error) { homeMessage.textContent = error.message; return; }
     finally { startCreateButton.disabled = false; }
     newInspectionForm.reset();
-    const today = new Date();
-    const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     applyNativeFieldDefinitions(fields, true);
     for (const field of fields) {
       const key = field.native_field;
       const control = newInspectionForm.elements[key];
+      if (!control) continue;
       if (field.default_value) setNativeValue(control, field.default_value);
       else if (key === 'store_type' && field.input_type === 'dropdown') control.value = field.options[0];
       else if (key === 'store_type' && field.input_type === 'textbox') control.value = 'Walmart - Supercenter';
-      else if (field.input_type === 'date' && ['start_date', 'completion_date'].includes(key)) control.value = localDate;
     }
     newInspectionMessage.textContent = '';
     newInspectionModal.classList.add('open');

@@ -360,6 +360,7 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                     assert response.status==201
                 await page.click('#home-link')
                 await page.click('#home-menu-button'); await page.click('#start-create')
+                await playwright.expect(page.locator('#new-inspection-form [name="start_date"], #new-inspection-form [name="completion_date"]')).to_have_count(0)
                 await playwright.expect(page.locator('#new-inspector')).to_have_value('Office technician')
                 await playwright.expect(page.locator('#new-manager-name + .native-checkbox-choices input[value="Yes"]')).to_be_checked()
                 await playwright.expect(page.locator('#new-store-type')).to_have_value('Warehouse')

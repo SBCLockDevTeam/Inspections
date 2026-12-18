@@ -81,13 +81,13 @@ class NewInspection(BaseModel):
     manager_name: str = Field(default="", max_length=120)
     store_phone_number: str = Field(default="", max_length=80)
     inspector_name: str = Field(default="", max_length=120)
-    start_date: date
-    completion_date: date
+    start_date: date | None = None
+    completion_date: date | None = None
     due_date: date | None = None
 
-    @field_validator("due_date", mode="before")
+    @field_validator("start_date", "completion_date", "due_date", mode="before")
     @classmethod
-    def blank_due_date(cls, value):
+    def blank_date(cls, value):
         return None if value == "" else value
 
     @field_validator("city")
@@ -108,7 +108,7 @@ class NewInspection(BaseModel):
 
     @model_validator(mode="after")
     def check_dates(self):
-        if self.completion_date < self.start_date:
+        if self.start_date and self.completion_date and self.completion_date < self.start_date:
             raise ValueError("End Date must be on or after Start Date.")
         return self
 
@@ -125,23 +125,28 @@ def create_router(store) -> APIRouter:
     def create_blank_inspection(payload: NewInspection) -> dict:
         inspection_id = str(uuid4())
         created_at = datetime.now(timezone.utc)
+        # Keep concrete dates for naming, duplicate detection, and existing exports.
+        start_date = payload.start_date or payload.completion_date or created_at.date()
+        completion_date = payload.completion_date or start_date
         with store.begin() as session:
             if 'store_type' not in payload.model_fields_set:
                 field = next(item for item in native_fields(session) if item['native_field'] == 'store_type')
                 payload.store_type = field['default_value'] or next(iter(field['options']), payload.store_type)
             if find_inspection_identity_conflict(
-                session, payload.store_type, payload.store_number, payload.start_date
+                session, payload.store_type, payload.store_number, start_date
             ):
                 return {"error": "An inspection already exists for this store and start date."}
             session.add(
                 Inspection(
                     id=inspection_id,
-                    **payload.model_dump(),
+                    **payload.model_dump(exclude={"start_date", "completion_date"}),
+                    start_date=start_date,
+                    completion_date=completion_date,
                     status="pending_event_history",
                     created_at=created_at,
                 )
             )
-        return {"id": inspection_id, "name": build_inspection_name(payload.store_number, payload.city, payload.state, payload.start_date), "status": "pending_event_history", "workflow_status": "Ready"}
+        return {"id": inspection_id, "name": build_inspection_name(payload.store_number, payload.city, payload.state, start_date), "status": "pending_event_history", "workflow_status": "Ready"}
 
     @router.post("")
     async def create_inspection(

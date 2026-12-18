@@ -6,7 +6,7 @@ This online application turns alarm Points Lists and Event History files into re
 
 ## Workflow
 
-1. Enter the new inspection details, including an optional Due By date that remains editable under Store Data, and choose Save or Cancel. Save creates the inspection; Cancel discards the form without adding a record.
+1. Enter the new inspection details, including an optional Due By date, and choose Save or Cancel. The app sets Start Date and End Date to the creation date (UTC). Both dates and Due By can be edited later under Store Data. Cancel discards the form without adding a record.
 2. Configure 1–4 panels on the Panel tab, including their equipment details.
 3. Select each panel’s Type and upload its Points List. The defaults are Fire, Burglar, Combo, and Gas Station; administrators can add more under Administration → Panel.
 4. Parse the files and show a review modal before committing the inspection.
