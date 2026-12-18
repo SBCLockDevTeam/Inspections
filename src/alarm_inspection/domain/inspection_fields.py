@@ -18,16 +18,22 @@ NATIVE_FIELDS = [
 ]
 
 
-def validate_native_default(field, value, options=STORE_TYPES):
+def native_input_types(field, kind):
+    if kind == 'date':
+        return ('date', 'dropdown')
+    if field in ('city', 'state'):
+        return ('textbox', 'dropdown')
+    return ('checkbox', 'textbox', 'dropdown')
+
+
+def validate_native_value(field, value):
     definition = next(item for item in NATIVE_FIELDS if item[0] == field)
     value = value.strip()
     if len(value) > definition[3]:
-        raise ValueError(f'Default must be at most {definition[3]} characters.')
+        raise ValueError(f'Value must be at most {definition[3]} characters.')
     if value and definition[2] == 'date':
         if date.fromisoformat(value).isoformat() != value:
             raise ValueError('Choose a date in YYYY-MM-DD format.')
-    if value and field == 'store_type' and value not in options:
-        raise ValueError('Choose a current Store Type.')
     if value and field == 'state':
         value = normalize_state(value)
         if not value:

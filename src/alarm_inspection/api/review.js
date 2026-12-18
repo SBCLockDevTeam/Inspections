@@ -65,8 +65,6 @@
   const deleteInspectionButton = document.querySelector('#delete-inspection');
   const homeMessage = document.querySelector('#home-message');
 
-  const inspectionStoreNumber = document.querySelector('#inspection-store-number');
-  const inspectionStoreType = document.querySelector('#inspection-store-type');
   const inspectionName = document.querySelector('#inspection-name');
   const inspectionTabs = [...document.querySelectorAll('#inspection-tabs [role="tab"]')];
   function activateInspectionTab(panelId, focus = false) {
@@ -116,15 +114,6 @@
     });
     reasonsSummary.textContent = reasons.length ? `${reasons.length} selected` : 'None';
   }
-  const inspectionCity = document.querySelector('#inspection-city');
-  const inspectionState = document.querySelector('#inspection-state');
-  const inspectionAddress = document.querySelector('#inspection-address');
-  const inspectionManager = document.querySelector('#inspection-manager-name');
-  const inspectionStorePhone = document.querySelector('#inspection-store-phone-number');
-  const inspectionInspector = document.querySelector('#inspection-inspector');
-  const inspectionStartDate = document.querySelector('#inspection-start-date');
-  const inspectionDueDate = document.querySelector('#inspection-due-date');
-  const inspectionEndDate = document.querySelector('#inspection-end-date');
   const acceptedPointsBody = document.querySelector('#accepted-points-body');
   const inspectionPointListSelector = document.querySelector('#inspection-point-list-selector');
   const inspectionMessage = document.querySelector('#inspection-message');
@@ -315,9 +304,21 @@
   };
   document.addEventListener('input', () => { mutationVersion++; });
   document.addEventListener('change', () => { mutationVersion++; });
-  const detailFields = () => ({ store_number: inspectionStoreNumber, store_type: inspectionStoreType,
-    address: inspectionAddress, city: inspectionCity, state: inspectionState,
-    manager_name: inspectionManager, store_phone_number: inspectionStorePhone, inspector_name: inspectionInspector, start_date: inspectionStartDate, completion_date: inspectionEndDate, due_date: inspectionDueDate });
+  const detailFieldIds = {
+    store_number: 'inspection-store-number',
+    store_type: 'inspection-store-type',
+    address: 'inspection-address',
+    city: 'inspection-city',
+    state: 'inspection-state',
+    manager_name: 'inspection-manager-name',
+    store_phone_number: 'inspection-store-phone-number',
+    inspector_name: 'inspection-inspector',
+    start_date: 'inspection-start-date',
+    completion_date: 'inspection-end-date',
+    due_date: 'inspection-due-date',
+  };
+  const detailFields = () => Object.fromEntries(Object.entries(detailFieldIds)
+    .map(([key, id]) => [key, document.getElementById(id)]));
 
   const panelsRoot = document.querySelector('#inspection-panels');
   const panelCount = document.querySelector('#inspection-panel-count');
@@ -542,8 +543,7 @@
         for (const [key, control] of Object.entries(detailFields())) {
           const value = String(result[key] ?? '');
           if (control !== document.activeElement && (!fieldBaselines.has(control) || control.value === fieldBaselines.get(control))) {
-            if (control === inspectionStoreType) setInspectionStoreType(value);
-            else control.value = value;
+            setNativeValue(control, value);
             fieldBaselines.set(control, value);
           }
         }
@@ -872,7 +872,7 @@
   let draggedTaskRow = null;
   const showInactiveTasks = document.querySelector('#show-inactive-tasks');
 
-  function taskDefaultEditor(root, type, optionsRoot, initial = '') {
+  function taskDefaultEditor(root, type, optionsRoot, initial = '', maxLength = 2000) {
     let current = initial;
     let defaultInput;
     const refresh = () => {
@@ -882,7 +882,7 @@
       const value = defaultInput ? options[inputs.indexOf(defaultInput)] || '' : root.firstElementChild?.value ?? current;
       const control = document.createElement(['textbox', 'date'].includes(type.value) ? 'input' : 'select');
       control.className = 'admin-task-default'; control.setAttribute('aria-label', 'Default value');
-      if (['textbox', 'date'].includes(type.value)) { control.type = type.value === 'date' ? 'date' : 'text'; control.maxLength = 2000; }
+      if (['textbox', 'date'].includes(type.value)) { control.type = type.value === 'date' ? 'date' : 'text'; control.maxLength = maxLength; }
       else {
         control.add(new Option(type.value === 'checkbox' ? 'None' : 'No default', ''));
         for (const option of type.value === 'checkbox' ? ['Yes', 'No', 'NA'] : options.filter(Boolean)) control.add(new Option(option, option));
@@ -975,17 +975,13 @@
     const type = makeTaskTypeSelect(task.input_type);
     type.querySelector('[value="checkbox"]').textContent = 'Checkbox';
     if (task.native_field) {
-      if (task.input_type === 'date') type.add(new Option('Date', 'date'));
+      if (task.allowed_input_types.includes('date')) type.add(new Option('Date', 'date'));
+      for (const option of [...type.options]) {
+        if (!task.allowed_input_types.includes(option.value)) option.remove();
+      }
       type.value = task.input_type;
-      const fixedType = document.createElement('span');
-      fixedType.className = 'fixed-field-setting';
-      fixedType.title = 'Built-in field type';
-      fixedType.textContent = type.selectedOptions[0].textContent;
-      typeCell.append(fixedType);
-    } else {
-      typeCell.append(type);
     }
-    const editableChoices = !task.native_field || task.native_field === 'store_type';
+    typeCell.append(type);
     const optionsRoot = document.createElement('div');
     const choicesCell = document.createElement('td');
     choicesCell.className = 'task-choices-cell';
@@ -994,10 +990,6 @@
     toggle.className = 'toggle-task-choices';
     toggle.title = 'Edit dropdown choices';
     toggle.innerHTML = '<span></span><svg aria-hidden="true"><use href="#icon-chevron"/></svg>';
-    if (!editableChoices) {
-      toggle.hidden = true;
-      optionsRoot.classList.add('hidden');
-    }
     choicesCell.append(toggle);
     const panel = document.createElement('td');
     panel.className = 'task-choice-panel';
@@ -1007,12 +999,9 @@
     saveError.className = 'task-save-error';
     saveError.colSpan = 7;
     saveError.setAttribute('role', 'alert');
-    const editor = editableChoices
-      ? createTaskOptionsEditor(optionsRoot, type, task.options || [], toggle, task.max_length)
-      : {values: () => [], valid: () => true};
+    const editor = createTaskOptionsEditor(optionsRoot, type, task.options || [], toggle, task.max_length);
     const defaultCell = document.createElement('td');
-    const defaultValue = taskDefaultEditor(defaultCell, type, optionsRoot, task.default_value || '');
-    if (task.native_field && !editableChoices) defaultCell.firstElementChild.maxLength = task.max_length;
+    const defaultValue = taskDefaultEditor(defaultCell, type, optionsRoot, task.default_value || '', task.max_length);
     const activeCell = document.createElement('td');
     const active = document.createElement('input');
     active.type = 'checkbox'; active.checked = task.active ?? true; active.className = 'admin-task-active'; active.setAttribute('aria-label', 'Task active');
@@ -1061,7 +1050,8 @@
       try {
         const url = task.native_field ? `/api/admin/inspection-tasks/builtin/${task.native_field}` : '/api/admin/inspection-tasks' + (task.id ? `/${task.id}` : '');
         const payload = task.native_field ? {text: text.value, default_value: defaultValue()} : {text: text.value, section, input_type: type.value, options: editor.values(), default_value: defaultValue(), ...(task.id ? {active: active.checked} : {})};
-        if (task.native_field === 'store_type' && JSON.stringify(editor.values()) !== JSON.stringify(task.options)) {
+        if (task.native_field && (type.value !== task.input_type || JSON.stringify(editor.values()) !== JSON.stringify(task.options))) {
+          payload.input_type = type.value;
           payload.options = editor.values();
         }
         const response = await fetch(url, {
@@ -1157,30 +1147,91 @@
     }
   }
 
-  function setInspectionStoreType(value) {
-    // An existing inspection can still reference a retired choice.
-    inspectionStoreType.querySelector('[data-retired]')?.remove();
-    if (value && ![...inspectionStoreType.options].some(option => option.value === value)) {
-      const previous = new Option(value + ' (previous choice)', value);
-      previous.dataset.retired = 'true';
-      inspectionStoreType.add(previous);
+  function setNativeValue(control, value) {
+    if (control.tagName === 'SELECT') {
+      control.querySelector('[data-retired]')?.remove();
+      if (value && ![...control.options].some(option => option.value === value)) {
+        const previous = new Option(value + ' (previous choice)', value);
+        previous.dataset.retired = 'true';
+        control.add(previous);
+      }
     }
-    inspectionStoreType.value = value;
+    control.value = value;
+    const group = control.nextElementSibling;
+    if (group?.matches('[data-native-checkboxes]')) {
+      const boxes = [...group.querySelectorAll('input')];
+      for (const box of boxes) {
+        box.checked = box.value === value;
+        fieldBaselines.set(box, box.checked);
+      }
+      boxes[0].setCustomValidity(group.dataset.required && !boxes.some(box => box.checked) ? 'Choose Yes, No, or NA.' : '');
+      group.querySelector('.task-value-note').textContent = value && !boxes.some(box => box.checked)
+        ? 'Previous value: ' + value : '';
+    }
   }
 
   function applyNativeFieldDefinitions(fields, creating = false) {
     for (const field of fields || []) {
-      const control = detailFields()[field.native_field];
-      if (!control) continue;
-      document.querySelector(`label[for="${control.id}"]`).textContent = `${field.text}:`;
-      const createControl = newInspectionForm.elements[field.native_field];
-      if (createControl) newInspectionForm.querySelector(`label[for="${createControl.id}"]`).textContent = `${field.text}:`;
-      if (field.native_field === 'store_type') {
-        const selected = control.value;
-        const select = creating ? createControl : control;
-        select.replaceChildren(...field.options.map(choice => new Option(choice, choice)));
-        if (!creating && selected) setInspectionStoreType(selected);
+      const key = field.native_field;
+      const current = creating ? newInspectionForm.elements[key] : document.getElementById(detailFieldIds[key]);
+      if (!current) continue;
+      const label = current.parentElement.querySelector(`label[for="${current.id}"]`);
+      label.textContent = field.text + ':';
+      const kind = field.input_type;
+      const choices = kind === 'checkbox' ? ['Yes', 'No', 'NA'] : field.options;
+      const definition = JSON.stringify([kind, choices]);
+      if (current.dataset.nativeDefinition === definition && !creating) continue;
+
+      const oldGroup = current.nextElementSibling?.matches('[data-native-checkboxes]') ? current.nextElementSibling : null;
+      const select = kind === 'dropdown';
+      const checkbox = kind === 'checkbox';
+      const replacement = document.createElement(select ? 'select' : 'input');
+      replacement.id = current.id;
+      replacement.name = current.name;
+      replacement.className = current.className;
+      replacement.required = current.required || Boolean(oldGroup?.dataset.required) || (creating && key === 'store_type');
+      replacement.dataset.nativeDefinition = definition;
+      if (select) {
+        replacement.add(new Option('Select…', ''));
+        for (const choice of choices) replacement.add(new Option(choice, choice));
+      } else {
+        replacement.type = checkbox ? 'hidden' : kind === 'date' ? 'date' : key === 'store_phone_number' ? 'tel' : 'text';
+        if (kind === 'textbox') replacement.maxLength = field.max_length;
       }
+      const focused = document.activeElement === current;
+      const previous = current.value;
+      if (!creating) {
+        if (fieldBaselines.has(current)) fieldBaselines.set(replacement, fieldBaselines.get(current));
+      }
+      oldGroup?.remove();
+      current.replaceWith(replacement);
+      if (checkbox) {
+        label.id = replacement.id + '-label';
+        const group = document.createElement('div');
+        group.className = 'task-checkbox-choices native-checkbox-choices';
+        group.dataset.nativeCheckboxes = '';
+        if (replacement.required) group.dataset.required = 'true';
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-labelledby', label.id);
+        for (const choice of choices) {
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          box.value = choice;
+          const option = document.createElement('label');
+          option.append(box, document.createTextNode(choice));
+          group.append(option);
+          box.addEventListener('change', () => {
+            setNativeValue(replacement, box.checked ? choice : '');
+            replacement.dispatchEvent(new Event('change', {bubbles: true}));
+          });
+        }
+        const note = document.createElement('span');
+        note.className = 'task-value-note';
+        group.append(note);
+        replacement.after(group);
+      }
+      setNativeValue(replacement, creating ? '' : previous);
+      if (focused) (checkbox ? replacement.nextElementSibling.querySelector('input') : replacement).focus({preventScroll: true});
     }
   }
 
@@ -2604,21 +2655,9 @@
       return;
     }
     const inspectionId = currentInspectionId;
-    const payload = {
-      store_number: inspectionStoreNumber?.value || '',
-      store_type: inspectionStoreType?.value || '',
-      address: inspectionAddress?.value || '',
-      city: inspectionCity?.value || '',
-      state: inspectionState?.value || '',
-      manager_name: inspectionManager?.value || '',
-      store_phone_number: inspectionStorePhone?.value || '',
-      inspector_name: inspectionInspector?.value || '',
-      start_date: inspectionStartDate?.value || '',
-      completion_date: inspectionEndDate?.value || '',
-      due_date: inspectionDueDate?.value || '',
-    };
+    const payload = {};
     for (const [key, control] of Object.entries(detailFields())) {
-      if (fieldBaselines.has(control) && payload[key] === fieldBaselines.get(control)) delete payload[key];
+      if (control.value !== fieldBaselines.get(control)) payload[key] = control.value;
     }
     if (!Object.keys(payload).length) return;
     const response = await fetch(`/api/inspections/${inspectionId}`, {
@@ -2635,14 +2674,12 @@
     for (const [key, value] of Object.entries(payload)) {
       const control = detailFields()[key];
       if (control.value === value) {
-        control.value = String(result[key] ?? value);
+        setNativeValue(control, String(result[key] ?? ''));
         fieldBaselines.set(control, control.value);
       }
     }
     refreshPanelLabels(result);
     inspectionName.textContent = result.name;
-    if (inspectionCity.value === payload.city) inspectionCity.value = result.city || '';
-    if (inspectionState.value === payload.state) inspectionState.value = result.state || '';
     inspectionMessage.textContent = 'Inspection details saved.';
     await loadInspections();
   }
@@ -2725,30 +2762,11 @@
     inspectionStatus.value = pendingStatusSave?.id === inspection.id ? pendingStatusSave.after : savedInspectionStatus;
     inspectionStatus.disabled = pendingStatusSave?.id === inspection.id;
     inspectionStatusMessage.textContent = inspectionStatus.disabled ? 'Saving…' : '';
-    inspectionCity.value = inspection.city || '';
-    inspectionState.value = inspection.state || '';
     currentPointListId = inspection.selected_point_list_id || null;
     suppressInspectionDetailsSave = true;
-    if (inspectionStoreNumber) {
-      inspectionStoreNumber.value = inspection.store_number || '';
-    }
-    if (inspectionStoreType) {
-      setInspectionStoreType(inspection.store_type || '');
-    }
-    if (inspectionAddress) {
-      inspectionAddress.value = inspection.address || '';
-    }
-    inspectionManager.value = inspection.manager_name || '';
-    inspectionStorePhone.value = inspection.store_phone_number || '';
-    if (inspectionInspector) {
-      inspectionInspector.value = inspection.inspector_name || '';
-    }
-    if (inspectionStartDate) {
-      inspectionStartDate.value = asDateInputValue(inspection.start_date);
-    }
-    if (inspectionDueDate) inspectionDueDate.value = asDateInputValue(inspection.due_date);
-    if (inspectionEndDate) {
-      inspectionEndDate.value = asDateInputValue(inspection.completion_date);
+    for (const [key, control] of Object.entries(detailFields())) {
+      const value = key.endsWith('_date') ? asDateInputValue(inspection[key]) : String(inspection[key] ?? '');
+      setNativeValue(control, value);
     }
     suppressInspectionDetailsSave = false;
     renderInspectionPointListSelector(inspection.point_lists || [], inspection.selected_point_list_id || null);
@@ -3029,13 +3047,19 @@
     newInspectionForm.reset();
     const today = new Date();
     const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    newInspectionForm.elements.start_date.value = localDate;
-    newInspectionForm.elements.completion_date.value = localDate;
     applyNativeFieldDefinitions(fields, true);
-    for (const field of fields) if (field.default_value) newInspectionForm.elements[field.native_field].value = field.default_value;
+    for (const field of fields) {
+      const key = field.native_field;
+      const control = newInspectionForm.elements[key];
+      if (field.default_value) setNativeValue(control, field.default_value);
+      else if (key === 'store_type' && field.input_type === 'dropdown') control.value = field.options[0];
+      else if (key === 'store_type' && field.input_type === 'textbox') control.value = 'Walmart - Supercenter';
+      else if (field.input_type === 'date' && ['start_date', 'completion_date'].includes(key)) control.value = localDate;
+    }
     newInspectionMessage.textContent = '';
     newInspectionModal.classList.add('open');
-    newInspectionForm.elements.store_number.focus();
+    const storeNumber = newInspectionForm.elements.store_number;
+    (storeNumber.type === 'hidden' ? storeNumber.nextElementSibling.querySelector('input') : storeNumber).focus();
   });
 
   document.querySelector('#delete-open-inspection')?.addEventListener('click', async () => {
@@ -3719,20 +3743,13 @@
     }
   });
 
-  [inspectionStoreNumber, inspectionStoreType, inspectionAddress, inspectionCity, inspectionState, inspectionInspector, inspectionManager, inspectionStorePhone].forEach((element) => {
-    element?.addEventListener('change', async () => {
-      await saveInspectionDetails();
+  const nativeStoreFields = document.getElementById('store-data-fields');
+  for (const eventName of ['change', 'focusout']) {
+    nativeStoreFields.addEventListener(eventName, event => {
+      const field = event.target.closest('[data-inspection-field]');
+      if (field && event.target.id === detailFieldIds[field.dataset.inspectionField]) void saveInspectionDetails();
     });
-    element?.addEventListener('blur', async () => {
-      await saveInspectionDetails();
-    });
-  });
-
-  [inspectionStartDate, inspectionEndDate, inspectionDueDate].forEach((element) => {
-    element?.addEventListener('change', async () => {
-      await saveInspectionDetails();
-    });
-  });
+  }
 
   async function bootstrap() {
     syncMissingToggleLabel();

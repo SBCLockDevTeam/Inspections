@@ -4,7 +4,7 @@
 
 Administration and Rename Inspection require an online admin session. The app hides them on screens under 768 CSS pixels wide and on short landscape touch screens. The server also checks the browser's mobile client hint and phone user agent. Those signals are self-reported. They supplement the existing account permissions and cannot prove the physical device type. Technicians can continue to use inspection forms and published help on phones.
 
-In Administration → Store Data, edit a label or default directly. Open the choice count to edit or reorder Store Type choices, then select the disk on that row. New inspections use the configured default or first choice. An existing inspection retains a removed choice until an inspector changes it. Built-in field types, validation and PDF source identities stay fixed.
+In Administration → Store Data, edit a label, input type, default, or dropdown choices and select the disk on that row. Inspector and other free-text fields can use Textbox, Checkbox, or Dropdown. Date fields can use Date or Dropdown, and City and State can use Textbox or Dropdown. Choices for dates and locations must meet the field’s existing validation. New inspections use configured defaults. Existing values and PDF source identities are preserved when a field type or choice changes.
 
 ## December 17, 2026 — Resolve review findings 1, 2, 6, 7, 8 and 9
 

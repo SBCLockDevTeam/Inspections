@@ -304,6 +304,9 @@ button:active {
 .inspection-task-description { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .task-checkbox-choices { display: flex; flex: 0 0 auto; gap: 16px; }
 .task-checkbox-choices label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; cursor: pointer; }
+.native-checkbox-choices { flex-wrap: wrap; gap: 6px 10px; }
+.native-checkbox-choices .task-value-note { flex-basis: 100%; }
+.native-checkbox-choices .task-value-note:empty { display: none; }
 .inspection-task-row input[type=checkbox] { width: auto; margin: 0; flex: 0 0 auto; }
 #refresh-checklist { width: auto; }
 #checklist-message { margin-top: 10px; }
@@ -1410,7 +1413,7 @@ body button:not(.pdf-target) { flex-grow: 0; justify-self: start; align-self: fl
 <div id="admin-panel-integrations" role="tabpanel" aria-labelledby="admin-tab-integrations" class="hidden"></div>
 <div id="admin-panel-inspection-tasks" role="tabpanel" aria-label="Field configuration" class="hidden">
 <div class="admin-fields-toolbar"><h3>Fields</h3><label class="show-inactive-tasks"><input id="show-inactive-tasks" type="checkbox"> Show inactive tasks</label></div>
-<p class="store-field-hint">Edit a label, default, or Store Type choice and select the disk icon to save that row. Built-in fields stay active and keep their type.</p>
+<p class="store-field-hint">Choose a type, set any dropdown choices, and select the disk icon to save. Date and location fields offer types compatible with their required values.</p>
 <div id="inspection-tasks-message" role="status"></div>
 <div id="inspection-tasks-body"></div>
 </div>

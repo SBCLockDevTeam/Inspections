@@ -128,7 +128,7 @@ def create_router(store) -> APIRouter:
         with store.begin() as session:
             if 'store_type' not in payload.model_fields_set:
                 field = next(item for item in native_fields(session) if item['native_field'] == 'store_type')
-                payload.store_type = field['default_value'] or field['options'][0]
+                payload.store_type = field['default_value'] or next(iter(field['options']), payload.store_type)
             if find_inspection_identity_conflict(
                 session, payload.store_type, payload.store_number, payload.start_date
             ):

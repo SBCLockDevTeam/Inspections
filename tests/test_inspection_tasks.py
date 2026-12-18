@@ -436,6 +436,22 @@ def test_store_type_choices_and_defaults_preserve_existing_values(task_app):
     assert client.get(f'/api/inspections/{new}').json()['store_type'] == values[-1]
 
 
+def test_builtin_type_changes_keep_native_validation_and_values(task_app):
+    client, _ = task_app
+    original = make_inspection(client)
+    city = '/api/admin/inspection-tasks/builtin/city'
+    payload = {'text': 'City', 'input_type': 'dropdown', 'options': ['Richmond'], 'default_value': 'Richmond'}
+    assert client.patch(city, json=payload).status_code == 200
+    assert client.get(f'/api/inspections/{original}').json()['city'] == 'Norfolk'
+    state = '/api/admin/inspection-tasks/builtin/state'
+    assert client.patch(state, json={**payload, 'options': ['ZZ'], 'default_value': ''}).status_code == 422
+    assert client.patch(state, json={**payload, 'options': ['va'], 'default_value': 'va'}).json()['task']['options'] == ['VA']
+    date = '/api/admin/inspection-tasks/builtin/due_date'
+    assert client.patch(date, json={**payload, 'options': ['2026-02-30'], 'default_value': ''}).status_code == 422
+    assert client.patch(date, json={**payload, 'options': ['2026-10-12'], 'default_value': ''}).status_code == 200
+    assert client.patch(city, json={**payload, 'input_type': 'textbox', 'options': []}).json()['task']['options'] == []
+
+
 def test_native_dates_and_mixed_store_order_are_atomic(task_app):
     client, store = task_app
     for field,value in [('start_date','2026-10-10'),('completion_date','2026-10-11')]:

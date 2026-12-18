@@ -259,13 +259,24 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 await state.locator('.save-data-task').click()
                 await playwright.expect(native.locator('tr[data-task-id="builtin:state"].task-modified')).to_have_count(0)
                 await playwright.expect(state.locator('.task-save-error')).to_be_empty()
+                manager = native.locator('tr[data-task-id="builtin:manager_name"]')
+                await manager.locator('.admin-task-type').select_option('checkbox')
+                await manager.locator('.admin-task-default').select_option('Yes')
+                await manager.locator('.save-data-task').click()
+                await playwright.expect(native.locator('tr[data-task-id="builtin:manager_name"].task-modified')).to_have_count(0)
                 inspector = native.locator('tr[data-task-id="builtin:inspector_name"]')
                 await inspector.locator('.admin-task-text').fill('Lead Inspector')
                 await inspector.locator('.admin-task-default').fill('Office technician')
-                await playwright.expect(inspector.locator('.fixed-field-setting').first).to_have_text('Textbox')
+                await playwright.expect(inspector.locator('.admin-task-type')).to_have_value('textbox')
                 await playwright.expect(inspector.locator('.delete-data-task')).to_be_hidden()
                 await inspector.locator('.admin-task-default').press('Enter')
                 await playwright.expect(native.locator('tr[data-task-id="builtin:inspector_name"].task-modified')).to_have_count(0)
+                await inspector.locator('.admin-task-type').select_option('dropdown')
+                await inspector.locator('.task-option-input').fill('Office technician')
+                await inspector.locator('.admin-task-default').select_option('Office technician')
+                await inspector.locator('.save-data-task').click()
+                await playwright.expect(native.locator('tr[data-task-id="builtin:inspector_name"].task-modified')).to_have_count(0)
+                await playwright.expect(inspector.locator('.toggle-task-choices')).to_have_text('1 choice')
                 await playwright.expect(page.locator('#inspection-tasks-message')).to_have_text('Task updated.')
                 await playwright.expect(inspector.locator('.delete-data-task')).to_be_hidden()
                 await inspector.locator('.task-drag-handle').drag_to(
@@ -350,6 +361,7 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 await page.click('#home-link')
                 await page.click('#home-menu-button'); await page.click('#start-create')
                 await playwright.expect(page.locator('#new-inspector')).to_have_value('Office technician')
+                await playwright.expect(page.locator('#new-manager-name + .native-checkbox-choices input[value="Yes"]')).to_be_checked()
                 await playwright.expect(page.locator('#new-store-type')).to_have_value('Warehouse')
                 assert 'Walmart - Supercenter' not in await page.locator('#new-store-type option').all_text_contents()
                 await playwright.expect(page.locator('label[for="new-inspector"]')).to_have_text('Lead Inspector:')
@@ -358,7 +370,7 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 await playwright.expect(page.locator('#inspection-inspector')).to_have_value('')
                 await playwright.expect(page.locator('#inspection-store-type')).to_have_value('Walmart - Supercenter')
                 await playwright.expect(page.locator('#inspection-store-type option[data-retired]')).to_have_count(1)
-                await playwright.expect(page.locator('#inspection-store-type option').first).to_have_text('Warehouse')
+                await playwright.expect(page.locator('#inspection-store-type option[value="Warehouse"]')).to_have_text('Warehouse')
                 await playwright.expect(page.locator('#inspection-city')).to_have_value('Norfolk')
                 await playwright.expect(page.locator('label[for="inspection-inspector"]')).to_have_text('Lead Inspector:')
                 await playwright.expect(page.locator('#store-data-fields > .compact-field').first).to_have_attribute('data-inspection-field','inspector_name')
@@ -374,6 +386,19 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                         assert max(r['y'] for r in geometry)-min(r['y'] for r in geometry)<2
                     assert await page.locator(selector).evaluate('el=>getComputedStyle(el).backgroundColor')=='rgb(248, 251, 255)'
                 await page.screenshot(path=str(tmp_path/'inspection-three-columns.png'),full_page=True)
+                await page.click('#inspection-tab-store-data')
+                manager_no = page.locator('#inspection-manager-name + .native-checkbox-choices input[value="No"]')
+                await playwright.expect(manager_no).not_to_be_checked()
+                async with page.expect_response(lambda response: response.request.method == 'PATCH' and response.url.endswith(f'/inspections/{inspection}')):
+                    await manager_no.check()
+                async with page.expect_response(lambda response: response.request.method == 'PATCH'
+                                                and response.url.endswith(f'/inspections/{inspection}')
+                                                and 'inspector_name' in response.request.post_data_json):
+                    await page.locator('#inspection-inspector').select_option('Office technician')
+                await playwright.expect(page.locator('#inspection-message')).to_have_text('Inspection details saved.')
+                saved = await (await page.request.get(base+f'/api/inspections/{inspection}')).json()
+                assert saved['inspector_name'] == 'Office technician'
+                assert saved['manager_name'] == 'No'
 
                 await playwright.expect(page.locator(f'#checklist-task-{ids["Panel condition"]}')).to_have_value('Ready')
                 await playwright.expect(page.locator(f'#checklist-task-{ids["First check"]}-na')).to_be_checked()

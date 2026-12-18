@@ -1,11 +1,10 @@
 """Persist native field labels/order/new-inspection defaults independently of answers."""
 from datetime import datetime, timezone
 from sqlalchemy import text
-from alarm_inspection.domain.inspection_fields import NATIVE_FIELDS, STORE_TYPES
+from alarm_inspection.domain.inspection_fields import NATIVE_FIELDS, STORE_TYPES, native_input_types
 from alarm_inspection.storage import AppSetting
 
 PREFIX = 'inspection_field:'
-STORE_TYPE_OPTION_PREFIX = PREFIX + 'store_type:option:'
 
 
 def definition_lock(session):
@@ -18,22 +17,28 @@ def definition_lock(session):
 
 def native_fields(session):
     settings = {row.key: row.value for row in session.query(AppSetting).filter(AppSetting.key.like(PREFIX + '%'))}
-    store_types = [settings[key] for key in sorted(settings) if key.startswith(STORE_TYPE_OPTION_PREFIX)]
     fields = []
     for index, (key, label, kind, limit) in enumerate(NATIVE_FIELDS):
-        saved = {name: settings[PREFIX + key + ':' + name] for name in ('text', 'position', 'default_value') if PREFIX + key + ':' + name in settings}
+        saved = {name: settings[PREFIX + key + ':' + name] for name in ('text', 'position', 'default_value', 'input_type') if PREFIX + key + ':' + name in settings}
+        input_type = saved.get('input_type', kind)
+        option_prefix = PREFIX + key + ':option:'
+        options = [settings[name] for name in sorted(settings) if name.startswith(option_prefix)]
+        if input_type == 'dropdown' and key == 'store_type' and not options:
+            options = STORE_TYPES
         fields.append({'id': 'builtin:' + key, 'native_field': key, 'section': 'store_data',
-                       'text': saved.get('text', label), 'input_type': kind, 'active': True,
-                       'options': (store_types or STORE_TYPES) if key == 'store_type' else [], 'max_length': limit,
+                       'text': saved.get('text', label), 'input_type': input_type, 'active': True,
+                       'allowed_input_types': native_input_types(key, kind),
+                       'options': options if input_type == 'dropdown' else [], 'max_length': limit,
                        'default_value': saved.get('default_value', ''), 'position': int(saved.get('position', index - len(NATIVE_FIELDS)))})
     return fields
 
 
-def save_store_types(session, options):
+def save_native_options(session, field, options):
     # A complete list can exceed the 1000-character limit of a single setting.
-    existing = {row.key: row for row in session.query(AppSetting).filter(AppSetting.key.startswith(STORE_TYPE_OPTION_PREFIX))}
+    prefix = PREFIX + field + ':option:'
+    existing = {row.key: row for row in session.query(AppSetting).filter(AppSetting.key.startswith(prefix))}
     for index, option in enumerate(options):
-        key = STORE_TYPE_OPTION_PREFIX + f'{index:02d}'
+        key = prefix + f'{index:02d}'
         row = existing.pop(key, None)
         if row is None:
             row = AppSetting(key=key)
@@ -45,7 +50,7 @@ def save_store_types(session, options):
 
 
 def save_native_field(session, field):
-    for name in ('text', 'position', 'default_value'):
+    for name in ('text', 'position', 'default_value', 'input_type'):
         key = PREFIX + field['native_field'] + ':' + name
         row = session.get(AppSetting, key)
         if row is None:
