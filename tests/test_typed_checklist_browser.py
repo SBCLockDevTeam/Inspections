@@ -331,6 +331,7 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                 await playwright.expect(first.locator('.admin-task-text')).to_have_value('Private edited check')
                 await third.locator('.task-drag-handle').focus(); await third.locator('.task-drag-handle').press('Alt+ArrowDown')
                 await playwright.expect(group.locator('tbody tr[data-task-id]').nth(2)).to_have_attribute('data-task-id', ids['Third check'])
+                await playwright.expect(group.locator('tbody')).not_to_have_attribute('data-reordering', 'true')
                 # A failed reorder restores the DOM and does not affect private edits.
                 async def reject_order(route): await route.fulfill(status=409, json={'detail':'Section order changed on another device.'})
                 await page.route('**/inspection-tasks/order', reject_order)
