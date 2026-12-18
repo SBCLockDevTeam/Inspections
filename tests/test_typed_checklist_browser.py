@@ -137,6 +137,39 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                 await a.click('#admin-tab-compliance')
                 await playwright.expect(a.locator('#inspection-tasks-message')).to_contain_text('Loading inspection tasks...')
                 row = a.locator(f'tr[data-task-id="{ids["Condition"]}"]')
+                await playwright.expect(row.locator('.save-data-task')).to_be_disabled()
+                await playwright.expect(row.locator('.toggle-task-choices')).to_have_text('2 choices')
+                await row.locator('.toggle-task-choices').click()
+                for width in (320, 390, 1280):
+                    await a.set_viewport_size({'width': width, 'height': 840})
+                    assert await row.evaluate('''row => {
+                        const scroll = row.closest('.table-scroll');
+                        return scroll.scrollWidth <= scroll.clientWidth + 1
+                            && row.querySelector('.admin-task-default').offsetWidth > 100
+                            && row.querySelector('.task-option-input').offsetWidth > 90;
+                    }''')
+                choices = row.locator('.task-option-input')
+                default = row.locator('.admin-task-default')
+                await default.select_option('Ready')
+                await choices.first.fill('In service')
+                await playwright.expect(default).to_have_value('In service')
+                await row.locator('.remove-task-choice').first.click()
+                await playwright.expect(default).to_have_value('')
+                await row.locator('.undo-choice').click()
+                await playwright.expect(default).to_have_value('In service')
+                await choices.last.press('Enter')
+                await choices.last.fill(' IN   service ')
+                await row.locator('.toggle-task-choices').click()
+                await row.locator('.save-data-task').click()
+                await playwright.expect(row.locator('.choice-feedback')).to_contain_text('unique')
+                await playwright.expect(choices.last).to_be_focused()
+                await row.locator('.remove-task-choice').last.click()
+                await choices.first.press('Alt+ArrowDown')
+                await playwright.expect(default).to_have_value('In service')
+                await choices.last.press('Alt+ArrowUp')
+                await choices.first.fill('Ready')
+                await default.select_option('')
+                await playwright.expect(row.locator('.save-data-task')).to_be_disabled()
                 await row.locator('.move-task-choice-up').last.click()
                 await asyncio.sleep(3.5)
                 assert await row.locator('.task-option-input').evaluate_all('(inputs)=>inputs.map(el=>el.value)') == ['Needs repair','Ready']
@@ -151,6 +184,7 @@ def test_admin_choices_and_typed_checklist_values_sync(tmp_path, monkeypatch):
                 await a.click('#home-link')
                 await a.locator('#avatar-button').click(); await a.click('#avatar-menu-option-admin'); await a.click('#admin-tab-compliance')
                 await playwright.expect(row.locator('.task-option-input').first).to_have_value('Needs repair')
+                await row.locator('.toggle-task-choices').click()
                 await row.locator('.remove-task-choice').last.click(); await row.locator('.add-task-choice').click(); await row.locator('.task-option-input').last.fill('Not tested')
                 await row.locator('.save-data-task').click()
                 await playwright.expect(a.locator('#inspection-tasks-message')).to_have_text('Task updated.')

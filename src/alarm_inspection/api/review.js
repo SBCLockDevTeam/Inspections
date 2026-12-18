@@ -710,59 +710,146 @@
     return select;
   }
 
-  function createTaskOptionsEditor(root, typeSelect, options = []) {
+  const normalizeChoice = value => value.trim().replace(/\s+/g, ' ');
+  let choiceEditorId = 0;
+  function createTaskOptionsEditor(root, typeSelect, options, toggle) {
+    const collapsible = Boolean(toggle);
     root.classList.add('task-options-editor');
-    const rows = document.createElement('div');
-    const add = document.createElement('button');
-    add.type = 'button'; add.className = 'secondary add-task-choice'; add.textContent = 'Add Choice';
-    const dirty = () => { root.dataset.checklistDirty = 'true'; mutationVersion++; };
-    const refreshOrder = () => {
+    root.id = `task-choices-${++choiceEditorId}`;
+    root.append(document.querySelector('#choice-editor-header').content.cloneNode(true));
+    const rows = root.querySelector('.choice-list');
+    const add = root.querySelector('.add-task-choice');
+    const undo = root.querySelector('.undo-choice');
+    const feedback = root.querySelector('.choice-feedback');
+    const removed = [];
+    const inputs = () => [...rows.querySelectorAll('.task-option-input')];
+    const dropdown = () => typeSelect.value === 'dropdown';
+    function expand(open) {
+      root.classList.toggle('hidden', !open);
+      if (collapsible) toggle.setAttribute('aria-expanded', String(open));
+    }
+    if (collapsible) {
+      toggle.setAttribute('aria-controls', root.id);
+      toggle.addEventListener('click', () => expand(toggle.getAttribute('aria-expanded') !== 'true'));
+    }
+
+    function validate() {
+      const seen = new Set();
+      let error = '';
+      for (const input of inputs()) {
+        const value = normalizeChoice(input.value).toLowerCase();
+        const message = !value ? 'Enter a choice or remove the empty row.' : seen.has(value) ? 'Each choice must be unique.' : '';
+        input.setCustomValidity(message);
+        if (value || input.hasAttribute('aria-invalid')) input.setAttribute('aria-invalid', String(Boolean(message)));
+        if (message && input.getAttribute('aria-invalid') === 'true') error ||= message;
+        seen.add(value);
+      }
+      feedback.textContent = error;
+    }
+
+    function refreshOrder() {
+      const count = rows.childElementCount;
+      if (collapsible) toggle.querySelector('span').textContent = `${count} ${count === 1 ? 'choice' : 'choices'}`;
+      root.querySelector('.choice-count').textContent = `${count} / 50`;
+      add.disabled = undo.disabled = count >= 50;
+      undo.hidden = !removed.length;
       [...rows.children].forEach((row, index) => {
-        row.querySelector('.move-task-choice-up').disabled = index === 0 || typeSelect.value !== 'dropdown';
-        row.querySelector('.move-task-choice-down').disabled = index === rows.children.length - 1 || typeSelect.value !== 'dropdown';
+        row.querySelector('.choice-number').textContent = index + 1;
+        row.querySelector('.task-option-input').setAttribute('aria-label', `Dropdown choice ${index + 1}`);
+        row.querySelector('.move-task-choice-up').disabled = index === 0;
+        row.querySelector('.move-task-choice-down').disabled = index === count - 1;
+        for (const [selector, action] of [['.move-task-choice-up','Move up'], ['.move-task-choice-down','Move down'], ['.remove-task-choice','Remove']]) {
+          row.querySelector(selector).setAttribute('aria-label', `${action} choice ${index + 1}`);
+        }
       });
-    };
-    const append = (value = '') => {
-      const row = document.createElement('div'); row.className = 'task-option-row';
-      const input = document.createElement('input'); input.type = 'text'; input.value = value;
-      input.className = 'task-option-input'; input.maxLength = 120; input.autocomplete = 'off';
-      input.setAttribute('aria-label', 'Dropdown choice'); input.placeholder = 'Choice';
-      input.required = true; input.disabled = typeSelect.value !== 'dropdown';
-      const moveButtons = [];
-      for (const [direction, symbol] of [['up', '↑'], ['down', '↓']]) {
-        const move = document.createElement('button');
-        move.type = 'button'; move.className = `secondary move-task-choice-${direction}`; move.textContent = symbol;
-        move.setAttribute('aria-label', `Move choice ${direction}`); move.title = `Move choice ${direction}`;
+    }
+    function changed() {
+      refreshOrder();
+      root.dispatchEvent(new Event('input', {bubbles: true}));
+    }
+    root.addEventListener('input', () => {
+      if (!collapsible) root.dataset.checklistDirty = 'true';
+      mutationVersion++;
+      validate();
+    });
+
+    function append(value = '') {
+      const row = document.querySelector('#choice-editor-item').content.firstElementChild.cloneNode(true);
+      const input = row.querySelector('.task-option-input');
+      input.value = value;
+      for (const direction of ['up', 'down']) {
+        const move = row.querySelector(`.move-task-choice-${direction}`);
         move.addEventListener('click', () => {
           const sibling = direction === 'up' ? row.previousElementSibling : row.nextElementSibling;
           if (!sibling) return;
           if (direction === 'up') rows.insertBefore(row, sibling);
           else rows.insertBefore(sibling, row);
-          dirty(); refreshOrder();
+          changed();
           (move.disabled ? input : move).focus();
         });
-        moveButtons.push(move);
       }
-      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'secondary remove-task-choice'; remove.textContent = 'Remove';
-      remove.addEventListener('click', () => { row.remove(); dirty(); refreshOrder(); });
-      row.append(input, ...moveButtons, remove); rows.append(row); refreshOrder();
+      input.addEventListener('keydown', event => {
+        if (event.isComposing) return;
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          if (!input.reportValidity()) return;
+          if (row.nextElementSibling) row.nextElementSibling.querySelector('.task-option-input').focus();
+          else add.click();
+        } else if (event.altKey && ['ArrowUp','ArrowDown'].includes(event.key)) {
+          event.preventDefault();
+          row.querySelector(event.key === 'ArrowUp' ? '.move-task-choice-up' : '.move-task-choice-down').click();
+          input.focus();
+        }
+      });
+      row.querySelector('.remove-task-choice').addEventListener('click', () => {
+        const next = row.nextElementSibling || row.previousElementSibling;
+        removed.push({row, index: [...rows.children].indexOf(row)});
+        row.remove();
+        changed();
+        (next?.querySelector('.task-option-input') || add).focus();
+      });
+      rows.append(row);
       return input;
-    };
-    root.replaceChildren(rows, add);
+    }
+    add.addEventListener('click', () => {
+      const input = append();
+      changed();
+      input.focus();
+    });
+    undo.addEventListener('click', () => {
+      const {row, index} = removed.pop();
+      rows.insertBefore(row, rows.children[index] || null);
+      changed();
+      row.querySelector('.task-option-input').focus();
+    });
     for (const option of options) append(option);
-    const refresh = () => {
-      const dropdown = typeSelect.value === 'dropdown'; root.classList.toggle('hidden', !dropdown);
-      if (dropdown && !rows.children.length) append();
-      for (const input of rows.querySelectorAll('input')) input.disabled = !dropdown;
+    function refresh(open) {
+      if (dropdown() && !rows.childElementCount) append();
+      for (const input of inputs()) input.disabled = !dropdown();
+      if (collapsible) toggle.hidden = !dropdown();
+      expand(dropdown() && (open || !collapsible));
       refreshOrder();
-    };
-    typeSelect.addEventListener('change', () => { refresh(); dirty(); });
-    add.addEventListener('click', () => { append().focus(); dirty(); });
-    refresh();
+      validate();
+    }
+    typeSelect.addEventListener('change', () => {
+      if (!collapsible) root.dataset.checklistDirty = 'true';
+      refresh(true);
+      if (collapsible && dropdown()) inputs()[0].focus();
+    });
+    refresh(false);
     return {
-      values: () => typeSelect.value === 'dropdown' ? [...rows.querySelectorAll('input')].map((input) => input.value) : [],
-      valid: () => [...rows.querySelectorAll('input')].filter((input) => !input.disabled).every((input) => input.reportValidity()),
-      reset: () => { rows.replaceChildren(); delete root.dataset.checklistDirty; refresh(); },
+      values: () => dropdown() ? inputs().map(input => normalizeChoice(input.value)) : [],
+      valid: () => {
+        if (!dropdown()) return true;
+        if (!rows.childElementCount) add.click();
+        const invalid = inputs().find(input => !input.validity.valid);
+        if (!invalid) return true;
+        expand(true);
+        invalid.setAttribute('aria-invalid', 'true');
+        validate();
+        invalid.focus();
+        return false;
+      },
     };
   }
   const dataSections = [['store_data', 'Store Data'], ['nfpa72', 'NFPA 72'], ['compliance', 'Compliance']];
@@ -773,9 +860,12 @@
 
   function taskDefaultEditor(root, type, optionsRoot, initial = '') {
     let current = initial;
+    let defaultInput;
     const refresh = () => {
-      const options = [...optionsRoot.querySelectorAll('.task-option-input')].map(input => input.value);
-      const value = root.firstElementChild?.value ?? current;
+      const inputs = [...optionsRoot.querySelectorAll('.task-option-input')];
+      const options = inputs.map(input => normalizeChoice(input.value));
+      // Follow the selected row when a choice is renamed or reordered.
+      const value = defaultInput ? options[inputs.indexOf(defaultInput)] || '' : root.firstElementChild?.value ?? current;
       const control = document.createElement(['textbox', 'date'].includes(type.value) ? 'input' : 'select');
       control.className = 'admin-task-default'; control.setAttribute('aria-label', 'Default value');
       if (['textbox', 'date'].includes(type.value)) { control.type = type.value === 'date' ? 'date' : 'text'; control.maxLength = 2000; }
@@ -784,11 +874,15 @@
         for (const option of type.value === 'checkbox' ? ['Yes', 'No', 'NA'] : options.filter(Boolean)) control.add(new Option(option, option));
       }
       control.value = ['textbox', 'date'].includes(type.value) || [...control.options].some(option => option.value === value) ? value : '';
+      if (type.value === 'dropdown') {
+        const trackDefault = () => { defaultInput = control.value ? inputs[options.indexOf(control.value)] : null; };
+        if (!defaultInput) trackDefault();
+        control.addEventListener('change', trackDefault);
+      }
       current = control.value; root.replaceChildren(control);
     };
-    type.addEventListener('change', () => { current = ''; root.replaceChildren(); refresh(); });
+    type.addEventListener('change', () => { current = ''; defaultInput = null; root.replaceChildren(); refresh(); });
     optionsRoot.addEventListener('input', refresh);
-    optionsRoot.addEventListener('click', () => refresh());
     refresh();
     return () => root.firstElementChild.value;
   }
@@ -827,6 +921,7 @@
   }
 
   function makeAdminTaskRow(task, section) {
+    const compliance = section === 'compliance';
     const row = document.createElement('tr');
     if (task.id) row.dataset.taskId = task.id;
     else row.dataset.checklistDirty = 'true';
@@ -870,9 +965,26 @@
       type.value = task.input_type; type.disabled = true;
       type.title = 'Built-in field type preserves existing inspection validation.';
     }
+    typeCell.append(type);
     const optionsRoot = document.createElement('div');
-    const editor = task.native_field ? {values: () => task.options || [], valid: () => true} : createTaskOptionsEditor(optionsRoot, type, task.options || []);
-    typeCell.append(type, optionsRoot);
+    let choicesCell, panel, toggle;
+    if (compliance) {
+      type.querySelector('[value="checkbox"]').textContent = 'Checkbox';
+      choicesCell = document.createElement('td');
+      choicesCell.className = 'task-choices-cell';
+      toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'toggle-task-choices';
+      toggle.innerHTML = '<span></span><svg aria-hidden="true"><use href="#icon-chevron"/></svg>';
+      choicesCell.append(toggle);
+      panel = document.createElement('td');
+      panel.className = 'task-choice-panel';
+      panel.colSpan = 7;
+      panel.append(optionsRoot);
+    } else {
+      typeCell.append(optionsRoot);
+    }
+    const editor = task.native_field ? {values: () => task.options || [], valid: () => true} : createTaskOptionsEditor(optionsRoot, type, task.options || [], toggle);
     const defaultCell = document.createElement('td');
     const defaultValue = taskDefaultEditor(defaultCell, type, optionsRoot, task.default_value || '');
     if (task.native_field) {
@@ -888,12 +1000,30 @@
     activeCell.append(active);
     const actions = document.createElement('td'); actions.className = 'task-row-actions';
     const save = document.createElement('button');
-    save.type = 'button'; save.className = 'save-data-task'; save.textContent = '💾'; save.setAttribute('aria-label', 'Save task'); save.title = 'Save task';
+    save.type = 'button'; save.className = 'save-data-task save-icon';
+    save.innerHTML = '<svg aria-hidden="true"><use href="#icon-save"/></svg>';
+    save.setAttribute('aria-label', 'Save task'); save.title = 'Save task';
     const remove = document.createElement('button');
     remove.type = 'button'; remove.className = 'secondary delete-data-task'; remove.textContent = '×'; remove.setAttribute('aria-label', 'Delete task'); remove.title = 'Delete task';
+    if (compliance) {
+      remove.innerHTML = '<svg aria-hidden="true"><use href="#icon-trash"/></svg>';
+      const snapshot = () => JSON.stringify([text.value, type.value, editor.values(), defaultValue(), active.checked]);
+      const saved = snapshot();
+      const syncSave = () => {
+        const dirty = !task.id || saved !== snapshot();
+        save.disabled = !dirty;
+        row.classList.toggle('task-modified', dirty);
+        if (dirty) optionsRoot.dataset.checklistDirty = 'true';
+        else delete optionsRoot.dataset.checklistDirty;
+      };
+      row.addEventListener('input', syncSave);
+      row.addEventListener('change', syncSave);
+      syncSave();
+    }
     if (task.native_field) { remove.disabled = true; remove.title = 'Built-in Store Data fields are retained for inspection validation and existing mappings.'; }
     save.addEventListener('click', async () => {
       if (!text.reportValidity() || !editor.valid()) return;
+      row.inert = true;
       save.disabled = true; remove.disabled = true;
       try {
         const url = task.native_field ? `/api/admin/inspection-tasks/builtin/${task.native_field}` : '/api/admin/inspection-tasks' + (task.id ? `/${task.id}` : '');
@@ -909,11 +1039,13 @@
         await loadAdminInspectionTasks(null, true);
         inspectionTasksMessage.textContent = task.id ? 'Task updated.' : 'Task added.';
       } catch (error) { inspectionTasksMessage.textContent = error.message; }
-      finally { save.disabled = false; remove.disabled = Boolean(task.native_field); }
+      finally { row.inert = false; save.disabled = false; remove.disabled = Boolean(task.native_field); }
     });
     remove.addEventListener('click', async () => {
       if (!task.id) { row.remove(); mutationVersion++; return; }
       if (!window.confirm('Delete this task from inspections? Existing answers and history will be retained.')) return;
+      const wasDisabled = save.disabled;
+      row.inert = true;
       save.disabled = true; remove.disabled = true;
       try {
         const response = await fetch(`/api/admin/inspection-tasks/${task.id}`, {
@@ -926,9 +1058,13 @@
         await loadAdminInspectionTasks(null, true);
         inspectionTasksMessage.textContent = 'Task deleted. Its history is retained.';
       } catch (error) { inspectionTasksMessage.textContent = error.message; }
-      finally { save.disabled = false; remove.disabled = false; }
+      finally { row.inert = false; save.disabled = wasDisabled; remove.disabled = false; }
     });
-    actions.append(save, remove); row.append(handleCell, textCell, typeCell, defaultCell, activeCell, actions);
+    actions.append(save, remove);
+    row.append(handleCell, textCell, typeCell);
+    if (compliance) row.append(choicesCell);
+    row.append(defaultCell, activeCell, actions);
+    if (compliance) row.append(panel);
     return row;
   }
 
@@ -941,7 +1077,8 @@
     const table = document.createElement('table'); table.className = 'table';
     const head = document.createElement('thead');
     const header = document.createElement('tr');
-    for (const title of ['', 'Task', 'Type & Choices', 'Default', 'Active', 'Actions']) { const th = document.createElement('th'); th.textContent = title; header.append(th); }
+    const columns = section === 'compliance' ? ['Type', 'Choices'] : ['Type & Choices'];
+    for (const title of ['', 'Task', ...columns, 'Default', 'Active', 'Actions']) { const th = document.createElement('th'); th.textContent = title; header.append(th); }
     head.append(header);
     const body = document.createElement('tbody'); body.dataset.section = section; adminSectionBodies.set(section, body);
     add.addEventListener('click', event => {
