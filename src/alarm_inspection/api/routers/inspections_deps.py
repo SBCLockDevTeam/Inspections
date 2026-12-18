@@ -69,12 +69,12 @@ def find_inspection_identity_conflict(
     session,
     store_type_value: str,
     store_number_value: str,
-    inspection_date_value: date,
+    inspection_date_value: date | None,
     exclude_inspection_id: str | None = None,
 ) -> str | None:
     normalized_type = (store_type_value or "").strip().lower()
     normalized_number = (store_number_value or "").strip().lower()
-    if not normalized_type or not normalized_number:
+    if not normalized_type or not normalized_number or inspection_date_value is None:
         return None
 
     candidates = (

@@ -115,7 +115,7 @@ def register_nfpa_draft_routes(router, store) -> None:
                 pdf_bytes = render_nfpa_draft_pdf(
                     inspection_id=inspection_id,
                     fields=fields,
-                    completion_date=inspection.completion_date,
+                    completion_date=inspection.completion_date or datetime.now(timezone.utc).date(),
                 )
             except RuntimeError as exc:
                 raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -123,7 +123,7 @@ def register_nfpa_draft_routes(router, store) -> None:
             filename = build_nfpa_draft_filename(
                 inspection.store_number,
                 inspection.address,
-                inspection.completion_date,
+                inspection.completion_date or datetime.now(timezone.utc).date(),
             )
             export_dir = ensure_inspection_upload_dir(inspection_id)
             export_path = export_dir / filename

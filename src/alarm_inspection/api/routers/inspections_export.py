@@ -39,6 +39,8 @@ def register_export_routes(router, store) -> None:
             if not (inspection.store_number.strip() and inspection.address.strip()
                     and normalize_city(inspection.city or "") and normalize_state(inspection.state or "")):
                 raise HTTPException(status_code=400, detail="Store number, address, city, and valid state are required before export.")
+            if not inspection.start_date or not inspection.completion_date:
+                raise HTTPException(400, "Enter Start Date and End Date in Store Data before exporting.")
             unresolved = session.query(PointListDecision).filter_by(
                 inspection_id=inspection_id, point_list_id=point_list_id, accepted=False, deleted=False,
             ).count()

@@ -310,6 +310,7 @@
     address: 'inspection-address',
     city: 'inspection-city',
     state: 'inspection-state',
+    zip_code: 'inspection-zip',
     manager_name: 'inspection-manager-name',
     store_phone_number: 'inspection-store-phone-number',
     inspector_name: 'inspection-inspector',
@@ -3745,7 +3746,7 @@
   for (const eventName of ['change', 'focusout']) {
     nativeStoreFields.addEventListener(eventName, event => {
       const field = event.target.closest('[data-inspection-field]');
-      if (field && event.target.id === detailFieldIds[field.dataset.inspectionField]) void saveInspectionDetails();
+      if (field && Object.values(detailFieldIds).includes(event.target.id)) void saveInspectionDetails();
     });
   }
 

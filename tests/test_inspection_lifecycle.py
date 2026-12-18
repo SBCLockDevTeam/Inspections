@@ -127,3 +127,26 @@ def test_invalid_due_date_rejects_creation(inspection_app):
     client, _, _ = inspection_app
     assert client.post("/api/inspections/blank", json=new_inspection() | {"due_date": "2026-02-30"}).status_code == 422
     assert client.get("/api/inspections").json() == []
+
+
+def test_store_data_copies_creation_values_and_allows_clearing_dates(inspection_app):
+    client, _, _ = inspection_app
+    task = client.post('/api/admin/inspection-tasks', json={
+        'section': 'store_data', 'text': 'Property Description', 'input_type': 'dropdown',
+        'options': ['Walmart Super Center', "Sam's Club"],
+    }).json()['task']
+    payload = new_inspection() | {'zip_code': '01234-5678', 'due_date': '2026-11-15'}
+    ident = client.post('/api/inspections/blank', json=payload).json()['id']
+    url = f'/api/inspections/{ident}'
+    answer = client.get(url + '/checklist').json()['tasks'][0]
+    assert answer['id'] == task['id'] and answer['value'] == 'Walmart Super Center'
+    assert client.get(url).json()['zip_code'] == '01234-5678'
+    for key in ('start_date', 'completion_date'):
+        assert patch_current(client, url, json={key: ''}).json()[key] is None
+    assert patch_current(client, url, json={'zip_code': '02110'}).status_code == 200
+    details = client.get(url).json()
+    assert details['zip_code'] == '02110'
+    assert details['due_date'] == '2026-11-15'
+    assert details['start_date'] is None and details['completion_date'] is None
+    assert client.get('/api/inspections').json()[0]['start_date'] is None
+    assert patch_current(client, url, json={'start_date': '2026-10-01'}).json()['completion_date'] is None

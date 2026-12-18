@@ -30,6 +30,8 @@ from alarm_inspection.domain.inspection_status import InspectionStatus, Inspecti
 from alarm_inspection.inspection_fields import native_fields
 from alarm_inspection.storage import (
     Inspection,
+    InspectionTask,
+    InspectionChecklistDecision,
     PointList,
     PointListDecision,
     PointListEventDate,
@@ -78,6 +80,7 @@ class NewInspection(BaseModel):
     store_type: str = Field(default="Walmart - Supercenter", min_length=1, max_length=80)
     city: str = Field(min_length=1, max_length=120)
     state: str = Field(min_length=2, max_length=2)
+    zip_code: StrictStr = Field(default="", max_length=10)
     manager_name: str = Field(default="", max_length=120)
     store_phone_number: str = Field(default="", max_length=80)
     inspector_name: str = Field(default="", max_length=120)
@@ -122,7 +125,7 @@ def create_router(store) -> APIRouter:
             return {'fields': native_fields(session)}
 
     @router.post("/blank")
-    def create_blank_inspection(payload: NewInspection) -> dict:
+    def create_blank_inspection(payload: NewInspection, request: Request) -> dict:
         inspection_id = str(uuid4())
         created_at = datetime.now(timezone.utc)
         # Keep concrete dates for naming, duplicate detection, and existing exports.
@@ -146,6 +149,29 @@ def create_router(store) -> APIRouter:
                     created_at=created_at,
                 )
             )
+            tasks = session.query(InspectionTask).filter_by(section="store_data", active=True)
+            for task in tasks:
+                if task.input_type not in ("textbox", "dropdown"):
+                    continue
+                label = " ".join(task.text.split()).strip(": ").casefold()
+                if label == "property description":
+                    value = payload.store_type
+                    if task.input_type == "dropdown":
+                        choices = {choice.casefold(): choice for choice in json.loads(task.options_json)}
+                        aliases = {"walmart - supercenter": "walmart super center",
+                                   "walmart - neighborhood market": "neighborhood market"}
+                        key = value.casefold()
+                        value = choices.get(key) or choices.get(aliases.get(key), value)
+                elif label in ("due date", "due by") and payload.due_date:
+                    value = payload.due_date.isoformat()
+                else:
+                    continue
+                session.add(InspectionChecklistDecision(
+                    id=str(uuid4()), inspection_id=inspection_id, task_id=task.id,
+                    task_text=task.text, input_type=task.input_type, value=value,
+                    options_json=task.options_json, completed=True,
+                    decided_by=request.state.current_user.id, decided_at=created_at,
+                ))
         return {"id": inspection_id, "name": build_inspection_name(payload.store_number, payload.city, payload.state, start_date), "status": "pending_event_history", "workflow_status": "Ready"}
 
     @router.post("")
@@ -178,8 +204,8 @@ def create_router(store) -> APIRouter:
                     "store_number": row.store_number,
                     "address": row.address,
                     "inspector_name": row.inspector_name,
-                    "start_date": row.start_date.isoformat(),
-                    "completion_date": row.completion_date.isoformat(),
+                    "start_date": row.start_date.isoformat() if row.start_date else None,
+                    "completion_date": row.completion_date.isoformat() if row.completion_date else None,
                     "due_date": row.due_date.isoformat() if row.due_date else None,
                     "status": row.status,
                     "workflow_status": row.workflow_status,
@@ -256,14 +282,15 @@ def create_router(store) -> APIRouter:
                 "name": inspection.name,
                 "city": inspection.city,
                 "state": inspection.state,
+                "zip_code": inspection.zip_code,
                 "store_number": inspection.store_number,
                 "store_type": inspection.store_type,
                 "address": inspection.address,
                 "manager_name": inspection.manager_name,
                 "store_phone_number": inspection.store_phone_number,
                 "inspector_name": inspection.inspector_name,
-                "start_date": inspection.start_date.isoformat(),
-                "completion_date": inspection.completion_date.isoformat(),
+                "start_date": inspection.start_date.isoformat() if inspection.start_date else None,
+                "completion_date": inspection.completion_date.isoformat() if inspection.completion_date else None,
                 "due_date": inspection.due_date.isoformat() if inspection.due_date else None,
                 "status": inspection.status,
                 "workflow_status": inspection.workflow_status,
@@ -355,7 +382,7 @@ def create_router(store) -> APIRouter:
     def update_inspection_details(inspection_id: str, payload: dict = Body(default={})) -> dict:
         with store.begin() as session:
             inspection = lock_inspection(session, inspection_id)
-            fields = {'store_number','store_type','address','city','state','manager_name','store_phone_number','inspector_name','start_date','completion_date','due_date'}
+            fields = {'store_number','store_type','address','city','state','zip_code','manager_name','store_phone_number','inspector_name','start_date','completion_date','due_date'}
             if set(payload) - fields - {'expected'}:
                 raise HTTPException(422, 'Unknown Store Data field.')
             check_expected(payload.get('expected'), {key: getattr(inspection, key) for key in fields & payload.keys()})
@@ -363,7 +390,7 @@ def create_router(store) -> APIRouter:
                 return {"error": "inspection not found"}
 
             contacts = {}
-            for field, limit in (("manager_name", 120), ("store_phone_number", 80)):
+            for field, limit in (("zip_code", 10), ("manager_name", 120), ("store_phone_number", 80)):
                 if field in payload:
                     value = payload[field]
                     if not isinstance(value, str) or len(value.strip()) > limit:
@@ -388,7 +415,10 @@ def create_router(store) -> APIRouter:
 
             candidate_store_number = store_number or inspection.store_number
             candidate_store_type = store_type or inspection.store_type
-            candidate_start_date = start_date or inspection.start_date
+            for field, parsed in (("start_date", start_date), ("completion_date", completion_date)):
+                if payload.get(field) not in (None, "") and parsed is None:
+                    raise HTTPException(422, "Enter a valid date.")
+            candidate_start_date = start_date if "start_date" in payload else inspection.start_date
             duplicate_id = find_inspection_identity_conflict(
                 session,
                 candidate_store_type,
@@ -416,11 +446,11 @@ def create_router(store) -> APIRouter:
                 setattr(inspection, field, value)
             if "inspector_name" in payload:
                 inspection.inspector_name = inspector_name
-            if start_date is not None:
+            if "start_date" in payload:
                 inspection.start_date = start_date
             if "due_date" in payload:
                 inspection.due_date = due_date
-            if completion_date is not None:
+            if "completion_date" in payload:
                 inspection.completion_date = completion_date
 
             return {
@@ -428,14 +458,15 @@ def create_router(store) -> APIRouter:
                 "name": inspection.name,
                 "city": inspection.city,
                 "state": inspection.state,
+                "zip_code": inspection.zip_code,
                 "store_number": inspection.store_number,
                 "store_type": inspection.store_type,
                 "address": inspection.address,
                 "manager_name": inspection.manager_name,
                 "store_phone_number": inspection.store_phone_number,
                 "inspector_name": inspection.inspector_name,
-                "start_date": inspection.start_date.isoformat(),
-                "completion_date": inspection.completion_date.isoformat(),
+                "start_date": inspection.start_date.isoformat() if inspection.start_date else None,
+                "completion_date": inspection.completion_date.isoformat() if inspection.completion_date else None,
                 "due_date": inspection.due_date.isoformat() if inspection.due_date else None,
                 "status": inspection.status,
                 "workflow_status": inspection.workflow_status,

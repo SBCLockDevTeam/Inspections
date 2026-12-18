@@ -42,11 +42,12 @@ class Inspection(Base):
     address: Mapped[str] = mapped_column(String(500))
     city: Mapped[str] = mapped_column(String(120), default="")
     state: Mapped[str] = mapped_column(String(2), default="")
+    zip_code: Mapped[str] = mapped_column(String(10), default="", server_default="")
     manager_name: Mapped[str] = mapped_column(String(120), default="")
     store_phone_number: Mapped[str] = mapped_column(String(80), default="")
     inspector_name: Mapped[str] = mapped_column(String(120), default="")
-    start_date: Mapped[date] = mapped_column(Date)
-    completion_date: Mapped[date] = mapped_column(Date)
+    start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    completion_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[str] = mapped_column(String(40), default="received")
     workflow_status: Mapped[str] = mapped_column(String(40), default="Ready", server_default="Ready")
@@ -56,7 +57,7 @@ class Inspection(Base):
 
     @property
     def name(self) -> str:
-        return self.custom_name or build_inspection_name(self.store_number, self.city or "", self.state or "", self.start_date)
+        return self.custom_name or build_inspection_name(self.store_number, self.city or "", self.state or "", self.start_date or self.created_at.date())
 
 
 class User(Base):
@@ -316,6 +317,22 @@ def _ensure_inspection_columns(engine) -> None:
             statements.append("ALTER TABLE inspections ALTER COLUMN workflow_status SET DEFAULT 'Ready'")
     if "custom_name" not in existing_columns:
         statements.append("ALTER TABLE inspections ADD COLUMN custom_name VARCHAR(200)")
+    if "zip_code" not in existing_columns:
+        statements.append("ALTER TABLE inspections ADD COLUMN zip_code VARCHAR(10) NOT NULL DEFAULT ''")
+    for column in inspect(engine).get_columns("inspections"):
+        name = column["name"]
+        if name not in ("start_date", "completion_date") or column["nullable"]:
+            continue
+        if engine.dialect.name == "postgresql":
+            statements.append(f"ALTER TABLE inspections ALTER COLUMN {name} DROP NOT NULL")
+        elif engine.dialect.name == "sqlite":
+            # SQLite needs a nullable copy of the legacy required column.
+            statements.extend([
+                f"ALTER TABLE inspections ADD COLUMN {name}_optional DATE",
+                f"UPDATE inspections SET {name}_optional = {name}",
+                f"ALTER TABLE inspections DROP COLUMN {name}",
+                f"ALTER TABLE inspections RENAME COLUMN {name}_optional TO {name}",
+            ])
     if "due_date" not in existing_columns:
         statements.append("ALTER TABLE inspections ADD COLUMN due_date DATE")
     if "store_type" not in existing_columns:
@@ -330,6 +347,8 @@ def _ensure_inspection_columns(engine) -> None:
         if column not in existing_columns:
             statements.append(f"ALTER TABLE inspections ADD COLUMN {column} VARCHAR({length}) DEFAULT ''")
     with engine.begin() as connection:
+        if statements and engine.dialect.name == "sqlite":
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
         for statement in statements:
             connection.execute(text(statement))
         migrated_ids = connection.execute(text(
