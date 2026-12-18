@@ -296,7 +296,9 @@ def test_data_sections_defaults_drag_delete_and_private_edits(tmp_path, monkeypa
                     await row.locator('.admin-task-text').fill(name)
                     assert await row.locator('.admin-task-default option').all_text_contents() == ['None','Yes','No','NA']
                     await row.locator('.admin-task-default').select_option(value)
-                    await row.locator('.save-data-task').click(); await playwright.expect(page.locator('#inspection-tasks-message')).to_have_text('Task added.')
+                    await row.locator('.save-data-task').click()
+                    await playwright.expect(group.locator('tbody tr:not([data-task-id])')).to_have_count(0)
+                    await playwright.expect(page.locator('#inspection-tasks-message')).to_have_text('Task added.')
                 tasks = (await (await page.request.get(base+'/api/admin/inspection-tasks')).json())['tasks']; ids = {task['text']: task['id'] for task in tasks}
                 first = group.locator(f'tr[data-task-id="{ids["First check"]}"]')
                 second = group.locator(f'tr[data-task-id="{ids["Second check"]}"]')
